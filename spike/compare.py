@@ -20,7 +20,7 @@ def scene(clip, kind):
 sessions = {}
 def net(name):
     if name not in sessions:
-        o = ort.SessionOptions(); o.intra_op_num_threads = 6; sessions[name] = ort.InferenceSession(str(here / "ext/vendor" / name), o, providers=["CPUExecutionProvider"])
+        o = ort.SessionOptions(); o.intra_op_num_threads = 4; sessions[name] = ort.InferenceSession(str(here / "ext/vendor" / name), o, providers=["CPUExecutionProvider"])
     return sessions[name]
 def stft(x, frames, taper): return np.stack([np.fft.rfft(x[..., f*1024:f*1024+4096] * taper) for f in range(frames)], -1)
 def istft(S, taper):
