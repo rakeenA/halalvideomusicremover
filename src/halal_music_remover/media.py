@@ -311,7 +311,7 @@ def join(info: MediaInfo, sound: Path, target: Path) -> None:
     if info.is_video or (info.has_cover and suffix in {".mp3", ".m4a", ".flac"}):
         command += ["-map", "0:v"]
     command += ["-map", "1:a:0"]
-    if info.is_video and _can_copy_subtitles(info, suffix):
+    if info.is_video and can_copy_subtitles(info, suffix):
         command += ["-map", "0:s"]
     if suffix == ".mkv":
         command += ["-map", "0:t?"]
@@ -329,7 +329,7 @@ def join(info: MediaInfo, sound: Path, target: Path) -> None:
         raise FriendlyError("The new video could not be saved.", _tail(done.stderr))
 
 
-def _can_copy_subtitles(info: MediaInfo, suffix: str) -> bool:
+def can_copy_subtitles(info: MediaInfo, suffix: str) -> bool:
     if not info.subtitle_codecs:
         return False
     if suffix == ".mkv":

@@ -141,6 +141,32 @@ def test_subtitles_and_chapters_survive(make_video, separator, tmp_path):
     assert media.probe(clean_file(source, separator).output).subtitle_codecs == ("subrip",)
 
 
+def test_lost_subtitles_are_mentioned(make_video, separator, tmp_path):
+    subtitles = tmp_path / "s.srt"
+    subtitles.write_text("1\n00:00:01,000 --> 00:00:02,000\nhello\n", encoding="utf-8")
+    source = tmp_path / "subs.vob"
+    first = make_video("one.mkv", extra=("-c:v", "mpeg4"))
+    ffmpeg("-i", str(first), "-i", str(subtitles), "-map", "0", "-map", "1", "-c", "copy",
+           "-f", "matroska", str(source))  # fmt: skip
+    result = clean_file(source, separator)
+    assert result.output.suffix == ".mp4"
+    assert any("subtitles" in note for note in result.notes)
+
+
+def test_a_file_that_does_not_say_how_long_it_is(make_video, separator, tmp_path):
+    """Recordings made in a web browser are like this."""
+    first = make_video("one.mkv")
+    source = tmp_path / "recording.mkv"
+    with source.open("wb") as file:  # a pipe cannot be rewound to fill in the length
+        subprocess.run([media.find_tool("ffmpeg"), "-v", "error", "-i", str(first), "-c", "copy",
+                        "-f", "matroska", "-live", "1", "pipe:1"], stdout=file, check=True)  # fmt: skip
+    assert media.probe(source).duration == 0
+    progress = []
+    result = clean_file(source, separator, on_progress=progress.append)
+    assert {p.fraction for p in progress if p.stage == "Removing music"} == {0}
+    assert abs(media.probe(result.output).duration - 5) < 0.3
+
+
 def test_nothing_is_overwritten(make_video, separator):
     source = make_video()
     first = clean_file(source, separator).output

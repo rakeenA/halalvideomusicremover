@@ -132,6 +132,9 @@ def clean_file(
             "kept; the others were left out because they may contain music."
         )
 
+    if info.is_video and info.subtitle_codecs and not media.can_copy_subtitles(info, suffix):
+        notes.append("The subtitles inside this video could not be kept in the new file.")
+
     on_progress(Progress(0.0, "Reading the video"))
     work = Path(tempfile.mkdtemp(prefix=".no-music-", dir=folder))
     try:
@@ -139,7 +142,7 @@ def clean_file(
         sound = work / ("sound.wav" if suffix == ".wav" else "sound.mka")
         meter = _Meter(separator.rate)
         done = 0
-        total = max(info.duration * separator.rate, 1)
+        total = info.duration * separator.rate  # 0 if the file does not say, as in browser recordings
         writer = media.AudioWriter(sound, suffix, separator.rate, channels, track.sample_rate)
         separation_started = time.monotonic()
         try:
@@ -151,9 +154,10 @@ def clean_file(
                 writer.write(cleaned)
                 meter.add(original, cleaned)
                 done += original.shape[1]
-                fraction = min(done / total, 1.0)
+                fraction = min(done / total, 1.0) if total else 0.0
                 elapsed = time.monotonic() - separation_started
-                on_progress(Progress(fraction * 0.98, "Removing music", elapsed / fraction * (1 - fraction)))
+                left = elapsed / fraction * (1 - fraction) if fraction else None
+                on_progress(Progress(fraction * 0.98, "Removing music", left))
             writer.finish()
         finally:
             writer.close()

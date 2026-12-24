@@ -67,11 +67,18 @@ pip install yt-dlp
 
 ## How well it works
 
+*Final measurements are being completed.*
 <!-- RESULTS -->
 
 ## Known limits
 
-<!-- LIMITS -->
+- **Only voices are kept.** Footsteps, rain, applause and other sounds go too. Keeping them was tried, and every method let too much music back in.
+- **Singing is a voice.** A song keeps its singer and loses its instruments. If someone sings behind the speaker, that singing stays.
+- **Some music can remain**, mostly instruments that sound like a voice. Listen with **Compare** before you share a video.
+- **Speech can sound a little thinner** where the music was loud, and very quiet words under loud music can be lost.
+- **Surround sound becomes stereo**, and if a file has several sound tracks, only the main one is cleaned and kept.
+- **Subtitles** inside a file are kept in MKV, MP4 and MOV, and in WebM when they are WebVTT. Otherwise the app tells you they were left out.
+- **The Windows app is not signed**, so Windows warns about it the first time. Mac and Linux need the Python install.
 
 ## Privacy
 
