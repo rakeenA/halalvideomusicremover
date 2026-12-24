@@ -10,5 +10,6 @@ src/halal_music_remover/bin/
 bench/results/
 node_modules/
 spike/vendor/
+spike/ext/vendor/
 spike/results/
 extension/vendor/

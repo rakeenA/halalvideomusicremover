@@ -1,12 +1,15 @@
-import * as ort from "./vendor/ort.webgpu.min.mjs";
 import { FFT } from "./fft.js";
 import { live } from "./live-window.js";
 
-ort.env.wasm.wasmPaths = new URL("./vendor/", import.meta.url).href;
 const RATE = 44100;
+let ort;
 
 export async function load({ model, device = "webgpu", threads = 4, adapter: power, hop = 2, ahead = 0.5, fade = 0.1, allowance = 1 }) {
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? threads : 1;
+  // The build without graphics support is smaller and quicker on the processor.
+  ort = await import(device === "webgpu" ? "./vendor/ort.webgpu.min.mjs" : "./vendor/ort.wasm.min.mjs");
+  ort.env.wasm.wasmPaths = new URL("./vendor/", import.meta.url).href;
+  // Chrome lets extension pages share memory between threads without cross-origin isolation.
+  ort.env.wasm.numThreads = typeof SharedArrayBuffer === "undefined" ? 1 : threads;
   let name = "";
   if (device === "webgpu") {
     const adapter = await navigator.gpu?.requestAdapter(power ? { powerPreference: power } : {});
@@ -63,11 +66,11 @@ function transform({ size, hop, frames, taper }) {
   };
 }
 
-async function scnet(make, frames = 476) {
-  frames = +frames;
+async function scnet(make, version = "476") {
+  const frames = parseInt(version);
   const size = 4096, hop = 1024, half = size / 2, inner = hop * (frames - 1);
   const window = frames === 476 ? 11 : inner / RATE, length = Math.round(window * RATE);
-  const session = await make(frames === 476 ? "scnet.int8.onnx" : `scnet-${frames}.onnx`);
+  const session = await make(version === "476" ? "scnet.int8.onnx" : `scnet-${version}.onnx`);
   const t = transform({ size, hop, frames }), scale = 1 / Math.sqrt(size), F = t.bins, plane = F * frames;
   const mirror = (i) => { i -= half; if (i < 0) i = -i; if (i >= inner) i = 2 * inner - 2 - i; return i < length ? i : -1; };
   return {
@@ -83,7 +86,8 @@ async function scnet(make, frames = 476) {
         x[at] = lr * scale; x[plane + at] = li * scale; x[2 * plane + at] = rr * scale; x[3 * plane + at] = ri * scale;
       });
       const result = await session.run({ mix_spec: new ort.Tensor("float32", x, [1, 4, F, frames]) });
-      const y = result.stems_spec.data, voice = 12 * plane, four = [0, 0, 0, 0];
+      const y = result.stems_spec.data, voice = (result.stems_spec.dims[1] - 4) * plane, // the voice comes last
+         four = [0, 0, 0, 0];
       const out = t.inverse((f, k) => {
         const at = voice + k * frames + f;
         four[0] = y[at] / scale; four[1] = y[at + plane] / scale; four[2] = y[at + 2 * plane] / scale; four[3] = y[at + 3 * plane] / scale;

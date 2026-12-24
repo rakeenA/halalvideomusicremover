@@ -1,5 +1,5 @@
 // A tiny Chrome driver over the debugging pipe: separate profile, our extension.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createReadStream, mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -61,8 +61,10 @@ export async function open({ extension, args = [], headless = false }) {
     for (let i = 0; i < 480; i++, await sleep(250)) if (await worker.run("globalThis.outcome !== null")) return worker.run("globalThis.outcome");
     throw new Error("the button did nothing");
   };
+  /** With nobody at the PC, Windows runs background programs at a fifth of their speed; ask it not to, for this Chrome only. */
+  const fullSpeed = async () => execFileSync("../.venv/Scripts/python", ["full_speed.py", ...(await send("SystemInfo.getProcessInfo")).processInfo.map((p) => String(p.id))], { encoding: "utf8" }).trim();
   return {
-    press, extensionId, send, attach, targets, on: (f) => listeners.push(f), pid: child.pid,
+    fullSpeed, press, extensionId, send, attach, targets, on: (f) => listeners.push(f), pid: child.pid,
     async close() { await send("Browser.close").catch(() => {}); await sleep(500); child.kill(); },
   };
 }
