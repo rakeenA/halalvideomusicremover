@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Halal Music Remover</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7Z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5v10a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-6.2l-2-2.5H5.5a2 2 0 0 0-2 2.5Z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11"/></symbol>
+</svg>
+
+<main id="app" data-view="empty">
+  <section class="welcome" aria-labelledby="title">
+    <canvas id="hero" class="hero" aria-hidden="true"></canvas>
+    <h1 id="title">Take the music out of a video</h1>
+    <p class="lead">You get a copy with only the voices. The picture is not touched, and your video never leaves this computer.</p>
+    <div class="actions">
+      <button class="primary" data-pick="files">Choose videos</button>
+      <button data-pick="folder">Choose a folder</button>
+    </div>
+    <p class="hint">or drop them anywhere in this window</p>
+  </section>
+
+  <section class="work" aria-label="Your videos">
+    <header class="bar">
+      <h2 id="summary" aria-live="polite"></h2>
+      <div class="actions">
+        <button class="primary" data-pick="files">Add videos</button>
+        <button data-pick="folder">Add a folder</button>
+      </div>
+    </header>
+    <ul id="list"></ul>
+  </section>
+
+  <details class="link" id="link" hidden>
+    <summary>Add from a link</summary>
+    <form id="link-form">
+      <label for="link-url">Video link</label>
+      <div class="link-row">
+        <input id="link-url" type="url" required placeholder="https://" autocomplete="off" spellcheck="false">
+        <button>Fetch video</button>
+      </div>
+      <label class="check"><input id="link-allowed" type="checkbox" required> I made this video, or I have the right to download it</label>
+    </form>
+  </details>
+
+  <footer>
+    <p><span id="saving"></span> <button class="quiet" id="change-folder">Change</button><button class="quiet" id="reset-folder" hidden>Save next to the original</button></p>
+  </footer>
+</main>
+
+<div id="drop" class="drop" aria-hidden="true"><p>Drop to remove the music</p></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<template id="row">
+  <li class="job">
+    <div class="line">
+      <div class="what">
+        <p class="name" dir="auto"></p>
+        <p class="status"></p>
+      </div>
+      <div class="actions">
+        <button class="compare" aria-expanded="false">Compare</button>
+        <button class="show"><svg class="icon"><use href="#i-folder"/></svg>Show file</button>
+        <button class="retry">Try again</button>
+        <button class="stop">Stop</button>
+        <button class="remove icon-only" aria-label="Take off this list" title="Take off this list"><svg class="icon"><use href="#i-close"/></svg></button>
+      </div>
+    </div>
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+    <ul class="notes"></ul>
+    <details class="detail"><summary>Technical details</summary><pre></pre></details>
+  </li>
+</template>
+
+<template id="player">
+  <div class="player">
+    <div class="screen">
+      <video class="before" preload="auto" playsinline></video>
+      <video class="after" preload="auto" playsinline></video>
+      <p class="no-picture" hidden></p>
+    </div>
+    <div class="controls">
+      <button class="play" aria-label="Play"><svg class="icon"><use href="#i-play"/></svg></button>
+      <div class="map">
+        <canvas aria-hidden="true"></canvas>
+        <input type="range" min="0" max="1000" value="0" step="1" aria-label="Position in the video">
+      </div>
+      <time>0:00</time>
+    </div>
+    <div class="under">
+      <div class="switch" role="radiogroup" aria-label="Which sound to hear">
+        <button role="radio" aria-checked="false" data-hear="before">Before</button>
+        <button role="radio" aria-checked="true" data-hear="after">After</button>
+      </div>
+      <p class="legend"><span class="key voice"></span>voices, kept <span class="key music"></span>music and other sounds, taken out</p>
+    </div>
+  </div>
+</template>
+<script src="/app.js"></script>
+</body>
+</html>

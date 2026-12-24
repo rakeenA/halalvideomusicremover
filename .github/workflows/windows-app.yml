@@ -1,0 +1,58 @@
+name: Windows app
+
+on:
+  pull_request:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python packaging/get_ffmpeg.py
+      - run: python -m pip install . pyinstaller
+      - run: pyinstaller --noconfirm packaging/app.spec
+      - name: Clean a video with the finished app
+        run: python packaging/check_app.py "dist/Halal Music Remover"
+      - name: Zip it
+        shell: pwsh
+        run: |
+          Compress-Archive "dist/Halal Music Remover" "Halal-Music-Remover-Windows.zip"
+          (Get-FileHash "Halal-Music-Remover-Windows.zip").Hash.ToLower() + "  Halal-Music-Remover-Windows.zip" | Out-File -Encoding ascii SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Halal-Music-Remover-Windows
+          path: |
+            Halal-Music-Remover-Windows.zip
+            SHA256SUMS.txt
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Halal-Music-Remover-Windows
+      - name: Publish with this version's notes from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "__version__ = \"$version\"" src/halal_music_remover/__init__.py
+          awk -v v="$version" '$0 ~ "^## " { on = index($0, "## " v) == 1; next } on' CHANGELOG.md > notes.md
+          test -s notes.md
+          gh release create "$GITHUB_REF_NAME" Halal-Music-Remover-Windows.zip SHA256SUMS.txt \
+            --title "Halal Music Remover $version" --notes-file notes.md
