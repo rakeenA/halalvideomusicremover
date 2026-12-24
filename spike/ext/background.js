@@ -20,5 +20,6 @@ export async function start(tab, options = {}) {
   });
   return reply;
 }
-chrome.action.onClicked.addListener((tab) => start(tab).catch(console.error));
-globalThis.start = start; // for the test harness
+chrome.action.onClicked.addListener((tab) => {
+  globalThis.outcome = start(tab, globalThis.testOptions).catch((error) => ({ error: String(error?.stack || error) }));
+});

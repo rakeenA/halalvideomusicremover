@@ -11,7 +11,7 @@ registerProcessor("live", class extends AudioWorkletProcessor {
     this.now = 0; // samples captured so far
     this.block = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
     this.late = 0;
-    this.quiet = 1e9;
+    this.quiet = this.quietIn = 1e9;
     this.tape = record ? { in: [], out: [] } : null;
     this.port.onmessage = ({ data }) => {
       if (data.pipe) {
@@ -48,6 +48,10 @@ registerProcessor("live", class extends AudioWorkletProcessor {
       const at = from & (this.size - 1);
       output[0][i] = have ? this.ring[0][at] : 0;
       output[1][i] = have ? this.ring[1][at] : 0;
+      if (Math.abs(left[i]) > 0.1) {
+        if (this.quietIn > sampleRate / 2) this.port.postMessage({ heard: currentTime + i / sampleRate });
+        this.quietIn = 0;
+      } else this.quietIn++;
       // Test beeps: the first loud sample after a silence.
       if (Math.abs(output[0][i]) > 0.1) {
         if (this.quiet > sampleRate / 2) this.port.postMessage({ beep: currentTime + i / sampleRate });

@@ -3,10 +3,18 @@
   "name": "Halal Music Remover (live test)",
   "version": "0.0.1",
   "minimum_chrome_version": "116",
-  "permissions": ["activeTab", "tabCapture", "offscreen", "scripting"],
+  "permissions": [
+    "activeTab",
+    "tabCapture",
+    "offscreen",
+    "scripting"
+  ],
   "action": {},
-  "background": { "service_worker": "background.js", "type": "module" },
-  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
-  "cross_origin_embedder_policy": { "value": "require-corp" },
-  "cross_origin_opener_policy": { "value": "same-origin" }
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
 }

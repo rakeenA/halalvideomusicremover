@@ -1,4 +1,4 @@
-// A tiny Chrome driver over the debugging pipe: separate profile, our extension, sound muted.
+// A tiny Chrome driver over the debugging pipe: separate profile, our extension.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createReadStream, mkdtempSync, statSync } from "node:fs";
@@ -11,9 +11,9 @@ export async function open({ extension, args = [], headless = false }) {
   const profile = mkdtempSync(join(tmpdir(), "music-live-"));
   const child = spawn(CHROME, [
     `--user-data-dir=${profile}`, "--remote-debugging-pipe", "--enable-unsafe-extension-debugging",
-    "--no-first-run", "--no-default-browser-check", "--mute-audio", "--autoplay-policy=no-user-gesture-required",
+    "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required",
     "--disable-features=CalculateNativeWinOcclusion", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
-    "--window-size=1000,760", ...(headless ? ["--headless=new"] : ["--window-position=40,40"]), ...args, "about:blank",
+    "--window-size=1000,760", ...(headless ? ["--headless=new"] : ["--window-position=-2400,100"]), ...args, "about:blank",
   ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
   const waiting = new Map(), listeners = [];
   let id = 0, buffer = Buffer.alloc(0);
@@ -51,8 +51,18 @@ export async function open({ extension, args = [], headless = false }) {
     throw new Error("target not found");
   };
   const { id: extensionId } = await send("Extensions.loadUnpacked", { path: resolve(extension) });
+  /** Press the extension's button on a tab, as a person would, and wait for the answer. */
+  const press = async (targetId, options) => {
+    const worker = await attach((t) => t.type === "service_worker" && t.url.includes(extensionId));
+    await worker.run(`globalThis.outcome = null; globalThis.testOptions = ${JSON.stringify(options)}; 1`);
+    const all = await targets(), page = all.find((t) => t.targetId === targetId);
+    const tab = all.find((t) => t.type === "tab" && t.url === page.url);
+    await send("Extensions.triggerAction", { id: extensionId, targetId: tab.targetId });
+    for (let i = 0; i < 480; i++, await sleep(250)) if (await worker.run("globalThis.outcome !== null")) return worker.run("globalThis.outcome");
+    throw new Error("the button did nothing");
+  };
   return {
-    extensionId, send, attach, targets, on: (f) => listeners.push(f), pid: child.pid,
+    press, extensionId, send, attach, targets, on: (f) => listeners.push(f), pid: child.pid,
     async close() { await send("Browser.close").catch(() => {}); await sleep(500); child.kill(); },
   };
 }

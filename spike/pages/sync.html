@@ -11,4 +11,13 @@ document.addEventListener("held-frame", (event) => {
   if (bright && dark) requestAnimationFrame((t) => flashes.push(performance.timeOrigin + t)); // on screen at the next paint
   dark = !bright;
 }, true);
+const live = []; let liveDark = true;
+const eye = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+v.requestVideoFrameCallback(function see(now, frame) {
+  v.requestVideoFrameCallback(see);
+  eye.drawImage(v, 0, 0, 4, 4);
+  const bright = eye.getImageData(1, 1, 1, 1).data[0] > 128;
+  if (bright && liveDark) live.push(performance.timeOrigin + frame.expectedDisplayTime);
+  liveDark = !bright;
+});
 </script>

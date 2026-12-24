@@ -30,12 +30,18 @@ async function start({ streamId, options }) {
   const pipe = new MessageChannel();
   engine.postMessage({ pipe: pipe.port1 }, [pipe.port1]);
   node.port.postMessage({ pipe: pipe.port2 }, [pipe.port2]);
-  context.createMediaStreamSource(stream).connect(node).connect(context.destination);
+  const volume = new GainNode(context, { gain: options.silent ? 0 : 1 }); // tests run without a sound
+  context.createMediaStreamSource(stream).connect(node).connect(volume).connect(context.destination);
   await context.resume();
 
-  const stats = { info, beeps: [], late: 0, played: 0, work: [] };
+  const stats = { info, beeps: [], heard: [], gap: [], late: 0, played: 0, work: [] };
   engine.onmessage = ({ data }) => { if (data.work) stats.work.push(data.work); if (data.error) stats.error = data.error; };
   node.port.onmessage = ({ data }) => {
+    if (data.heard != null) {
+      const { contextTime, performanceTime } = context.getOutputTimestamp();
+      stats.heard.push(performance.timeOrigin + performanceTime + (data.heard - contextTime) * 1000);
+      stats.gap.push((context.currentTime - contextTime) * 1000 - (performance.now() - performanceTime));
+    }
     if (data.beep != null) {
       // When does this sample reach the loudspeaker?
       const { contextTime, performanceTime } = context.getOutputTimestamp();
