@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Sync test</title>
+<style>body{margin:0;background:#222}.box{position:relative;width:960px}video{width:960px;display:block}</style>
+<div class="box"><video id="v" src="/media/flash.mp4" loop></video></div>
+<script>
+// Notes the moment each white flash appears in the held-back picture.
+const flashes = []; let dark = true;
+const look = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+document.addEventListener("held-frame", (event) => {
+  look.drawImage(event.target, 0, 0, 4, 4);
+  const bright = look.getImageData(1, 1, 1, 1).data[0] > 128;
+  if (bright && dark) requestAnimationFrame((t) => flashes.push(performance.timeOrigin + t)); // on screen at the next paint
+  dark = !bright;
+}, true);
+</script>

@@ -1,0 +1,14 @@
+.venv*/
+.downloads/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+src/halal_music_remover/bin/
+bench/results/
+node_modules/
+spike/vendor/
+spike/results/
+extension/vendor/
