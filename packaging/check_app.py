@@ -17,7 +17,8 @@ def main() -> None:
     folder = Path(sys.argv[1]).absolute()
     inside = folder / "_internal"
     for needed in ("bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/FFMPEG-LICENSE.txt", "LICENSE", "THIRD_PARTY.md",
-                   "halal_music_remover/ui/index.html", "halal_music_remover/models/scnet.int8.onnx"):  # fmt: skip
+                   "halal_music_remover/ui/index.html", "halal_music_remover/models/scnet.int8.onnx",
+                   "halal_music_remover/models/silero_vad_v6.onnx"):  # fmt: skip
         assert (inside / needed).is_file(), f"{needed} is missing from the app"
 
     with tempfile.TemporaryDirectory() as work:

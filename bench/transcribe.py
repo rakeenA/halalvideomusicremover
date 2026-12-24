@@ -34,7 +34,9 @@ def main() -> None:
     model = WhisperModel("large-v3-turbo", device="cpu", compute_type="int8", cpu_threads=8)
 
     def listen(path: Path, language: str | None = None):
-        parts, info = model.transcribe(str(path), language=language, beam_size=1, condition_on_previous_text=False)
+        parts, info = model.transcribe(
+            str(path), language=language, beam_size=1, condition_on_previous_text=False
+        )
         return words(" ".join(part.text for part in parts)), info.language
 
     reference = {path.name: listen(path) for path in sorted((SOUND / "reference").glob("*.wav"))}
@@ -47,7 +49,10 @@ def main() -> None:
                 if len(text) >= 10:
                     heard, _ = listen(SOUND / name / scenario / clip, language)
                     rates[clip] = word_errors(text, heard) / len(text)
-            summary[f"{name} / {scenario}"] = {"median": float(np.median(list(rates.values()))), "clips": rates}
+            summary[f"{name} / {scenario}"] = {
+                "median": float(np.median(list(rates.values()))),
+                "clips": rates,
+            }
             print(name, scenario, f"median word errors {np.median(list(rates.values())):.1%}",
                   {k[:-4]: round(v, 2) for k, v in rates.items()}, flush=True)  # fmt: skip
     Path("bench/results/transcribe.json").write_text(json.dumps(summary, indent=1))

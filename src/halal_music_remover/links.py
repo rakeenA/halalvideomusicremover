@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import shutil
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -90,11 +91,14 @@ def download(
     try:
         with yt_dlp.YoutubeDL(options(folder, hook)) as tool:
             tool.extract_info(link, download=True)
-    except yt_dlp.utils.DownloadError as error:
+        files = [f for f in folder.iterdir() if f.is_file() and f.suffix not in (".part", ".ytdl")]
+        if not files:
+            raise FriendlyError("No video was found at that link.")
+        return max(files, key=lambda f: f.stat().st_size)
+    except BaseException as error:
+        shutil.rmtree(folder, ignore_errors=True)
         if is_cancelled():
             raise Cancelled from error
-        raise FriendlyError(explain(str(error)), str(error)) from error
-    files = [f for f in folder.iterdir() if f.is_file() and f.suffix not in (".part", ".ytdl")]
-    if not files:
-        raise FriendlyError("No video was found at that link.")
-    return max(files, key=lambda f: f.stat().st_size)
+        if isinstance(error, yt_dlp.utils.DownloadError):
+            raise FriendlyError(explain(str(error)), str(error)) from error
+        raise

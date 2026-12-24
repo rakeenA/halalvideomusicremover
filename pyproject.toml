@@ -29,7 +29,7 @@ dependencies = [
 
 [project.optional-dependencies]
 links = ["yt-dlp"]
-dev = ["pytest", "ruff", "scipy", "yt-dlp"]
+dev = ["pytest", "ruff"]
 bench = ["scipy", "pystoi"]
 
 [project.scripts]

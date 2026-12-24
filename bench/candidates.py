@@ -87,7 +87,8 @@ class Nothing:
 
 CANDIDATES = {
     "original": Nothing,
-    "scnet": VoiceKeeper,
+    "app": VoiceKeeper,
+    "scnet": lambda: VoiceKeeper(gate=False),
     "htdemucs": HtDemucs,
     "mrx": Mrx,
     "tiger": Tiger,

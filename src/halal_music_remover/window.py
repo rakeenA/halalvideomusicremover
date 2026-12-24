@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import webbrowser
 from collections.abc import Callable, Iterable
@@ -52,7 +53,8 @@ def _run_window(webview, jobs: JobList, first: Iterable[Path]) -> None:
     def on_drop(event: dict) -> None:
         files = (event.get("dataTransfer") or {}).get("files") or []
         paths = [file.get("pywebviewFullPath") for file in files]
-        app.add([Path(path) for path in paths if path])
+        result = app.add([Path(path) for path in paths if path])
+        window.evaluate_js(f"reportAdded({json.dumps(result)})")
 
     def on_loaded() -> None:
         from webview.dom import DOMEventHandler

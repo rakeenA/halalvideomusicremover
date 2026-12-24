@@ -20,6 +20,9 @@ a = Analysis(
     # Fetching from links is left out of the ready-made app on purpose.
     excludes=["yt_dlp", "tkinter", "PIL", "scipy", "pytest", "sympy", "matplotlib"],
 )
+# PyInstaller also collects FFmpeg's libraries a second time, outside bin.
+ffmpeg = {f.name for f in (package / "bin").iterdir()}
+a.binaries = [entry for entry in a.binaries if entry[0] not in ffmpeg]
 exe = EXE(
     PYZ(a.pure),
     a.scripts,
