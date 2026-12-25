@@ -2,8 +2,8 @@
 import { open, serve, sleep } from "./browser.mjs";
 export { sleep };
 
-export async function stage() {
-  const web = await serve({ "/pages/": "test/pages", "/shorts/": "test/pages", "/media/": "test/browser/media" });
+export async function stage(roots = {}) {
+  const web = await serve({ "/pages/": "test/pages", "/shorts/": "test/pages", "/media/": "test/browser/media", ...roots });
   const chrome = await open({ extension: "extension", headless: !process.env.SHOW });
   const errors = [];
   chrome.on((message) => {

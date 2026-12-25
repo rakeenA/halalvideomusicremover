@@ -25,6 +25,8 @@ for start in range(0, T - S, S):
         shift = start - (lo + k + e); slips += before is not None and abs(shift - before) > 40; before = shift
     for out, v in zip(placed, (mix, *parts)): out[start:start+S] = fine(v, start, before or 0)
 mix, s, x, m = placed; others = [s] if kind == "speech" else [s, x]
-model = facts["model"].split(":"); run, W = spleeter() if model[0] == "spleeter" else scnet(model[1]); o = facts["options"]
-again = live(run, W, a, o["hop"], o["ahead"])[at:at+T]
-print(f"{name} {tag}: capture vs original {si_sdr(heard, mix):.0f} dB, slips {slips} | live vs same engine offline {si_sdr(y, again):.0f} dB | music left {music_left(y, others, m):.1f} dB, accuracy {si_sdr(y, s):.1f} dB, clarity {stoi(s, y, R, extended=True):.2f} | silent {np.mean(np.abs(y) == 0) * 100:.1f}% | late {facts['lateSeconds']} s, slices {facts['sliceMs']} ms, delay {facts['delay']:.1f} s")
+same = ""
+if "options" in facts:
+    model = facts["model"].split(":"); run, W = spleeter() if model[0] == "spleeter" else scnet(model[1]); o = facts["options"]
+    same = f" | live vs same engine offline {si_sdr(y, live(run, W, a, o['hop'], o['ahead'])[at:at+T]):.0f} dB"
+print(f"{name} {tag}: {facts.get('mode', '')} capture vs original {si_sdr(heard, mix):.0f} dB, slips {slips}{same} | music left {music_left(y, others, m):.1f} dB, accuracy {si_sdr(y, s):.1f} dB, clarity {stoi(s, y, R, extended=True):.2f} | silent {np.mean(np.abs(y) == 0) * 100:.1f}% | late {facts['lateSeconds']} s, delay {facts['delay']:.2f} s, {facts.get('work', '')} {facts.get('speed', '')}")
