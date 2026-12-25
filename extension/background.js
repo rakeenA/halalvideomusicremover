@@ -52,9 +52,17 @@ async function toggle(tab) {
 }
 async function begin(tab) {
   const mine = (starting = { id: tab.id, cancelled: false });
+  let held = false;
   await face(tab.id, "loading");
   try {
-    // Ask for the stream first: Chrome only allows it right after the click.
+    // Muted by us when cleaning ended without being asked to? Chrome can't undo that while a tab is
+    // captured, so do it now, with the page standing still so that nothing slips out.
+    const { muted = {} } = await chrome.storage.session.get("muted");
+    if (tab.id in muted) {
+      held = await standStill(tab.id, true);
+      await unmute(tab.id);
+    }
+    // Ask for the stream soon: Chrome only allows it right after the click.
     const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
     await openSound();
     const { choice } = await chrome.storage.local.get({ choice: "auto" });
@@ -63,8 +71,7 @@ async function begin(tab) {
     await addToPage(tab.id);
     await started;
     if (mine.cancelled) return await sound({ do: "stop" });
-    // Muted by us when cleaning ended without being asked to? It is in good hands again.
-    await unmute(tab.id);
+    if (held) await standStill(tab.id, false);
   } catch (error) {
     console.error(error);
     const status = (await hasSound()) ? await sound({ do: "status" }).catch(() => null) : null;
@@ -74,6 +81,16 @@ async function begin(tab) {
     if (starting === mine) starting = null;
     if (mine.cancelled) await face(tab.id, null);
   }
+}
+/** Pauses whatever plays in the page, or lets exactly that go on again. */
+async function standStill(tabId, still) {
+  const act = (still) => {
+    if (still) {
+      globalThis.stoodStill = [...document.querySelectorAll("video, audio")].filter((media) => !media.paused);
+      for (const media of globalThis.stoodStill) media.pause();
+    } else for (const media of globalThis.stoodStill ?? []) media.play().catch(() => {});
+  };
+  return chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: act, args: [still] }).then(() => true, () => false);
 }
 async function addToPage(tabId) {
   // Frames from other sites are only included if the viewer allowed it.
