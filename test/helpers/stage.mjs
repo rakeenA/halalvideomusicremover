@@ -43,7 +43,7 @@ export async function stage(roots = {}) {
     },
     /** Sound really going out, in the mode we wait for. */
     async playing(mode) {
-      const start = await until(`${mode ?? "any"} mode`, async () => { const now = await status(); return now?.state === "on" && now.mode && (!mode || now.mode === mode) && now; });
+      const start = await until(`${mode ?? "any"} mode`, async () => { const now = await status(); return ["on", "preparing"].includes(now?.state) && now.mode && (!mode || now.mode === mode) && now; });
       const before = start.played;
       return until("sound", async () => { const now = await status(); return now?.played > before + 0.3 && now; });
     },
