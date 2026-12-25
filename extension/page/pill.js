@@ -36,11 +36,11 @@
       button:focus-visible { outline: 2px solid #9be0bd; outline-offset: 1px }
       .more { padding: 0 12px 11px; display: none } .open .more { display: block }
       .note { margin: 0 0 9px; color: #d3ddd7; font-weight: 400; text-wrap: pretty }
-      .row { display: flex; gap: 6px; flex-wrap: wrap } .row[hidden], button[hidden] { display: none }
+      .row { display: flex; gap: 6px; flex-wrap: wrap } .row + .row { margin-top: 6px } .row[hidden], button[hidden] { display: none }
       [aria-pressed=true] { background: #e9f5ee; color: #14201a }
     </style>
     <div class="pill" role="status"><div class="top"><span class="dot"></span><span class="name"></span><button class="info" aria-expanded="false">More</button><button class="off">Turn off</button></div>
-      <div class="more"><p class="note"></p><div class="row modes"><button data-choice="auto">Cleanest</button><button data-choice="quick">Quick</button></div>
+      <div class="more"><p class="note"></p><div class="row modes"><button data-choice="auto">Automatic</button><button data-choice="quick">Always quick</button></div>
       <div class="row acts"><button class="allow">Allow</button><button class="faster">No wait on this site</button><button class="retry">Try again</button></div></div></div>`;
     this.$ = (name) => root.querySelector(name);
     this.pill = this.$(".pill");

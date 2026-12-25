@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Every sign the extension can show</title>
+<style>body { margin: 0; background: linear-gradient(115deg, #6b7f8c, #c9b79a 45%, #2b3a42); min-height: 1000px }</style>
+<script src="../../extension/page/pill.js"></script>
+<script>
+// Each state, open and closed, side by side. Open this file in a browser to look at them.
+const states = Object.keys(musicRemover.Pill.TEXT);
+states.forEach((key, i) => {
+  for (const open of [false, true]) {
+    const pill = new musicRemover.Pill(console.log);
+    pill.say(key, { delay: 2.9, allow: key === "embed", faster: key === "clean" });
+    pill.open(open || pill.pill.classList.contains("open"));
+    pill.wake(1e9);
+    pill.sit({ left: 12 + (i % 3) * 320, top: (open ? 60 : 0) + Math.floor(i / 3) * 240 });
+    if (!open && pill.pill.classList.contains("bad")) pill.remove();
+  }
+});
+</script>

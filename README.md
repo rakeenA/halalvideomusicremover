@@ -24,15 +24,17 @@ It isn't in the Chrome Web Store yet, so it takes a few more clicks. You need Ch
 
 Open a video and click the button, or press **Alt+Shift+M**. Click again to turn it off.
 
-A small sign on the video says what is happening, and lets you choose between two ways of working:
+A small sign on the video says what is happening. The extension picks the best of three ways of working:
 
-| | Cleanest | Quick |
-| --- | --- | --- |
-| Voices | Clearest | A little less clear |
-| Wait | Picture and sound run 2 to 3½ seconds late, together | Almost none |
-| Used for | Lectures, news, documentaries, films | Shorts and reels, players inside other pages, slow computers |
+| | Cleanest | Cleanest, no wait | Quick |
+| --- | --- | --- | --- |
+| Voices | Clearest | Clearest | A little less clear |
+| Wait | Picture and sound run 2 to 3½ seconds late, together | None | Almost none |
+| Used for | Lectures, news, documentaries, films | The same, on streaming sites you allow | Shorts and reels, players inside other pages, slow computers |
 
-It picks for you, and you can always choose Quick yourself. In Cleanest, every start and every jump takes those few seconds again, and the site's own progress bar runs that far ahead of the picture. Captions are held back with the picture on YouTube and other common players.
+- **Cleanest** takes those few seconds again at every start and jump, and the site's progress bar runs that far ahead of the picture. Captions wait with the picture on YouTube and other common players.
+- **No wait** is new and still being tried out. Open **More** on the sign and choose **No wait on this site**. Many players load their sound ahead of time, so it can be cleaned before you get there.
+- **Quick** can always be chosen: **More**, then **Always quick**.
 
 ## How good is it?
 
@@ -55,7 +57,7 @@ It picks for you, and you can always choose Quick yourself. In Cleanest, every s
 | `offscreen` | Clean the sound in a hidden page of its own |
 | `scripting` | Hold the picture back and show the small sign |
 | `storage` | Remember whether you prefer Cleanest or Quick |
-| All sites, *only if you allow it* | Hold the picture of a player that sits inside another site's page |
+| One site or all sites, *only if you allow it* | "No wait" on that site, or holding the picture of a player that sits inside another site's page |
 
 ## Check it yourself
 
