@@ -37,10 +37,13 @@ async function start({ streamId, tabId, choice, quiet }) {
   }
 }
 
+/** Leave the browser itself some room. */
+const threads = (cores = navigator.hardwareConcurrency || 2) => Math.max(1, Math.min(6, cores <= 4 ? cores - 1 : cores - 2));
+
 class Engine {
   constructor() {
     this.small = this.hire("engine.js", (data) => {
-      if (data.ready) this.isReady();
+      if (data.ready) this.isReady(data.hop);
       if (data.progress) session?.progress(data.progress);
     });
     this.ready = new Promise((yes, no) => { this.isReady = yes; this.isBroken = no; });
@@ -64,13 +67,13 @@ class Engine {
   /** Loads the big model and times it. Resolves to the best plan for this computer, or null if it is too slow. */
   cleanest() {
     return (this.plan ??= new Promise((yes) => {
-      this.large = this.hire("voices-worker.js", ({ seconds }) => {
-        this.seconds = seconds;
-        yes(cleanest(seconds));
+      this.large = this.hire("voices-worker.js", async ({ seconds }) => {
+        this.speed = { window: seconds, hop: await this.ready };
+        yes(cleanest(seconds, this.speed.hop));
       });
       const wire = new MessageChannel();
       this.small.postMessage({ big: wire.port1 }, [wire.port1]);
-      this.large.postMessage({ port: wire.port2, threads: Math.max(1, Math.min(6, Math.floor((navigator.hardwareConcurrency || 2) / 2))) }, [wire.port2]);
+      this.large.postMessage({ port: wire.port2, threads: threads() }, [wire.port2]);
     }));
   }
 }
@@ -80,6 +83,7 @@ class Session {
     // `quiet` is for the tests: everything works, but no sound reaches the loudspeaker.
     Object.assign(this, { tabId, choice, quiet, state: "loading", mode: null, plan: null, pages: new Map(), counts: { late: 0, played: 0 }, work: null });
     this.behind = 0;
+    this.patience = 0; // which of the quick plans
     this.volumes = [];
     this.heardPage = new Promise((yes) => (this.pageSpoke = yes));
   }
@@ -93,7 +97,7 @@ class Session {
     await context.audioWorklet.addModule("worklet.js");
     this.node = new AudioWorkletNode(context, "cleaner", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit" });
     this.node.port.onmessage = ({ data }) => {
-      if (data.count) this.counts = data.count;
+      if (data.count) this.count(data.count);
       if (data.recording) this.recorded?.(data.recording);
     };
     this.node.onprocessorerror = () => this.fail("The sound player stopped.");
@@ -156,7 +160,7 @@ class Session {
     // What plays without our seeing it (inside another site's frame, say) cannot be held back either.
     if (!this.reason && !playing && !(held && this.mode === "clean")) this.reason = "loose";
     this.rest(!this.reason && held && !playing);
-    this.use(this.reason || !this.cleanest ? QUICK : this.cleanest);
+    this.use(this.reason || !this.cleanest ? QUICK[this.patience] : this.cleanest);
     if (!this.reason && !this.cleanest) this.prepare();
     if (this.reason === "loose" && media && !this.cleanest) this.prepare(); // be ready for when it plays
   }
@@ -201,6 +205,18 @@ class Session {
     }
   }
 
+  /** Once a second: did cleaned sound keep arriving too late? Then allow it more time. */
+  count(counts) {
+    const late = counts.late - this.counts.late, played = counts.played - this.counts.played;
+    this.counts = counts;
+    if (this.mode !== "quick" || this.state !== "on" || played < RATE / 2) return;
+    this.tardy = late > played * 0.03 ? (this.tardy ?? 0) + 1 : 0;
+    if (this.tardy < 2 || this.patience >= QUICK.length - 1) return;
+    this.tardy = 0;
+    this.patience++;
+    this.decide();
+  }
+
   /** The page's own volume is already in the sound on its way, only late. Make a change count at once. */
   follow(volume) {
     if (volume == null || volume === this.volumes.at(-1)?.volume) return;
@@ -219,7 +235,7 @@ class Session {
   // ---- telling people ----
   status() {
     const { state, mode, choice, reason, preparing, tabId, why, resting } = this;
-    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: CAPTURE_LAG + (this.context?.outputLatency ?? 0), late: this.counts.late / RATE, played: this.counts.played / RATE, work: this.work };
+    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: CAPTURE_LAG + (this.context?.outputLatency ?? 0), late: this.counts.late / RATE, played: this.counts.played / RATE, work: this.work, speed: engine?.speed };
   }
   update() {
     const status = this.status();

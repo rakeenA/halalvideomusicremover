@@ -30,7 +30,7 @@ registerProcessor("cleaner", class extends AudioWorkletProcessor {
     this.delay = delay;
     this.first = this.ready = at;
     this.level = 0;
-    this.pipe.postMessage({ restart: { epoch: this.epoch, at, mode, plan } });
+    this.pipe.postMessage({ restart: { epoch: this.epoch, at, mode, delay, plan } });
   }
   receive({ epoch, start, left, right }) {
     if (epoch !== this.epoch || start !== this.ready) return;

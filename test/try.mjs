@@ -1,6 +1,6 @@
 // A first look: press the button on a page with one video and print what happens.   node test/try.mjs <url or page> [seconds]
 import { open, serve, sleep } from "./helpers/browser.mjs";
-const web = await serve({ "/pages/": "test/pages", "/media/": "spike/results/media" });
+const web = await serve({ "/pages/": "test/pages", "/media/": "test/browser/media" });
 const chrome = await open({ extension: "extension", headless: true, args: [] });
 const said = [];
 chrome.on((m) => { if (m.method === "Runtime.exceptionThrown") said.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); if (m.method === "Runtime.consoleAPICalled" && /error|warn/.test(m.params.type)) said.push(m.params.args.map((a) => a.value ?? a.description).join(" ")); });

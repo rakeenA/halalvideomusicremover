@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { FFT } from "../extension/sound/fft.js";
 import { polisher, HOP, LAG } from "../extension/sound/speech.js";
 import { Slices } from "../extension/sound/slices.js";
-import { cleanest, QUICK, AHEAD, FADE, FINISH } from "../extension/sound/plan.js";
+import { cleanest, QUICK, AHEAD, FADE } from "../extension/sound/plan.js";
 import { RATE, WINDOW } from "../extension/sound/voices.js";
 
 const noise = (length, seed = 1) => Float32Array.from({ length }, () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5));
@@ -50,7 +50,7 @@ async function live({ cost, seconds = 12, plan = cleanest(0.3), first = 0 }) {
   let clock = first;
   const slices = new Slices({
     window: WINDOW, every: plan.every, first,
-    spare: plan.delay - plan.every - AHEAD - FADE - FINISH - LAG.polished,
+    spare: plan.spare,
     clock: () => clock,
     separate: async (stereo, patience) => {
       const time = cost(clock) * RATE;
@@ -84,7 +84,7 @@ test("every slice arrives before it has to be heard", async () => {
 test("when the computer is busy, the small model takes over and the big one comes back", async () => {
   const busy = (now) => (now > 4 * RATE && now < 7 * RATE ? 3 : 0.3);
   const { pieces, slices, plan } = await live({ cost: busy, seconds: 30 });
-  for (const { start, sent } of pieces) assert.ok(sent <= start + plan.delay - LAG.polished - FINISH + HOP, "a slice came too late");
+  for (const { start, sent } of pieces) assert.ok(sent <= start + plan.delay - LAG.polished - plan.finish + HOP, "a slice came too late");
   const raw = pieces.map((piece) => piece.raw > 0);
   assert.ok(raw.includes(true), "nothing was handed over");
   assert.equal(raw.at(-1), false, "the big model never came back");
@@ -98,8 +98,11 @@ test("nothing from before a jump is used after it", async () => {
 
 test("plans suit the computer", () => {
   assert.equal(cleanest(1.2), null);
+  assert.equal(cleanest(0.3, 0.008), null);
+  const { every, spare, finish, delay } = cleanest(0.5);
+  assert.equal(every + AHEAD + FADE + spare + finish + LAG.polished, delay);
   assert.ok(cleanest(0.3).delay / RATE < 2.4);
   assert.ok(cleanest(0.95).delay / RATE < 3.9);
-  assert.ok(QUICK.delay / RATE < 0.1);
+  assert.ok(QUICK[0].delay / RATE < 0.1);
   for (const seconds of [0.1, 0.5, 0.9]) assert.equal(cleanest(seconds).every % HOP, 0);
 });
