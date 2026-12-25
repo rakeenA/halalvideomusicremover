@@ -70,10 +70,11 @@ export async function open({ extension, args = [], headless = false }) {
 }
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Serves pages/ and media, with byte ranges so videos can seek. */
+/** Serves pages/ and media, with byte ranges so videos can seek. `?wait=2000` answers two seconds late, like a slow site. */
 export function serve(roots) {
   const types = { html: "text/html", mp4: "video/mp4", wav: "audio/wav", vtt: "text/vtt", js: "text/javascript", webm: "video/webm" };
-  const server = createServer((request, reply) => {
+  const server = createServer(async (request, reply) => {
+    await sleep(+new URL(request.url, "http://x").searchParams.get("wait"));
     const path = decodeURIComponent(new URL(request.url, "http://x").pathname);
     const root = Object.keys(roots).find((prefix) => path.startsWith(prefix));
     const file = root && join(roots[root], path.slice(root.length).replaceAll("..", ""));

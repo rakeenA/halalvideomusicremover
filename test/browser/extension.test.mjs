@@ -306,6 +306,23 @@ fresh("two clicks at the very same moment leave it off, without an error", { tim
   await off();
 });
 
+fresh("a click before the page is there says so, and the next one works", { timeout: 60000 }, async () => {
+  page = await s.show("/pages/video.html?wait=6000", { ready: false });
+  const before = s.errors.length;
+  await s.press(page);
+  const window = await s.chrome.attach((target) => target.type === "page" && target.url.includes("sorry.html"));
+  await s.until("its text", () => window.run('document.querySelector("#why")?.textContent'));
+  assert.equal(await window.run('document.querySelector("h1").textContent'), "The page is still loading");
+  assert.equal(await window.run('document.querySelector("#detail").textContent'), "");
+  await window.run('document.querySelector("#ok").click()').catch(() => {}); // it closes while we ask
+  s.errors.length = before; // Chrome's refusal, as expected
+  await s.until("the page", () => page.run("window.v?.readyState > 2").catch(() => false));
+  await page.run("v.muted = true; v.play(); 1");
+  await click();
+  await s.playing();
+  await off();
+});
+
 fresh("a new address in the same page changes nothing", { timeout: 60000 }, async () => {
   await begin("/pages/video.html"); // in whatever mode the computer manages just now
   await s.until("a settled mode", async () => (await s.status()).state === "on");

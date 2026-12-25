@@ -116,9 +116,11 @@ async function addToPage(tabId) {
 /** Chrome does not let any extension into some pages. Say so where the viewer is looking. */
 async function sorry(tab, error) {
   await face(tab.id, "failed");
-  await chrome.action.setTitle({ tabId: tab.id, title: "This page wasn't cleaned, so its music can still be heard. Click to try again." }).catch(() => {});
+  // A new tab whose site hasn't answered yet: Chrome allows nothing there, and only a new click can change that.
+  const early = tab.status === "loading" && !tab.url;
+  await chrome.action.setTitle({ tabId: tab.id, title: early ? "The page was still loading. Click again." : "This page wasn't cleaned, so its music can still be heard. Click to try again." }).catch(() => {});
   const own = /^(chrome|edge|brave|about|devtools|chrome-extension|view-source):|^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)/.test(tab.url ?? "");
-  const page = `pages/sorry.html?why=${own ? "browser" : "other"}&detail=${encodeURIComponent(String(error?.message ?? error).slice(0, 200))}`;
+  const page = `pages/sorry.html?why=${early ? "early" : own ? "browser" : "other"}&detail=${encodeURIComponent(String(error?.message ?? error).slice(0, 200))}`;
   await chrome.windows.create({ url: chrome.runtime.getURL(page), type: "popup", width: 460, height: 340 }).catch(() => {});
 }
 

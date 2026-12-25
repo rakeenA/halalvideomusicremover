@@ -30,12 +30,13 @@ export async function stage(roots = {}, { pretend = !!process.env.PRETEND } = {}
   const status = async () => (await sound()).run("tests.session?.status() ?? null");
   return {
     web, chrome, errors, until, status, sound,
-    async show(path) {
+    async show(path, { ready = true } = {}) {
       // Every tab its own address, so that the right one gets clicked.
       if (path.startsWith("/")) path += `${path.includes("?") ? "&" : "?"}tab=${++tabs}`;
       const { targetId } = await chrome.send("Target.createTarget", { url: /^(http|about)/.test(path) ? path : web.url + path });
       const page = await chrome.attach((target) => target.targetId === targetId);
       page.id = targetId;
+      if (!ready) return page;
       await until("the page", () => page.run('(location.href !== "about:blank" || ' + (path === "about:blank") + ') && document.readyState === "complete"'));
       return page;
     },
