@@ -14,13 +14,7 @@
     failed: ["Sound is off", "Something went wrong, so this tab stays silent. No music gets through."],
     locked: ["Not possible here", "This site locks its videos, and we don't work around that. Turn off to get its own sound back."],
   };
-  constructor(act) {
-    this.host = document.createElement("div");
-    this.host.dataset.musicRemover = "sign";
-    this.host.popover = "manual"; // above everything, in full screen too
-    this.host.style.cssText = "all:initial;position:fixed;inset:auto;margin:0;border:0;padding:0;background:none;overflow:visible;z-index:2147483647";
-    const root = (this.root = this.host.attachShadow({ mode: "closed" }));
-    root.innerHTML = `<style>
+  static LOOK = `
       :host { color-scheme: dark }
       .pill { font: 500 13px/1.4 system-ui, "Segoe UI", sans-serif; color: #f3f7f4; background: #14201acc; backdrop-filter: blur(14px) saturate(1.3); border-radius: 18px; box-shadow: 0 1px 2px #0004, 0 6px 20px #0005; width: max-content; max-width: 290px; opacity: 1; transition: opacity .25s }
       .pill.rest { opacity: 0; pointer-events: none }
@@ -37,11 +31,30 @@
       .more { padding: 0 12px 11px; display: none } .open .more { display: block }
       .note { margin: 0 0 9px; color: #d3ddd7; font-weight: 400; text-wrap: pretty }
       .row { display: flex; gap: 6px; flex-wrap: wrap } .row + .row { margin-top: 6px } .row[hidden], button[hidden] { display: none }
-      [aria-pressed=true] { background: #e9f5ee; color: #14201a }
-    </style>
-    <div class="pill" role="status"><div class="top"><span class="dot"></span><span class="name"></span><button class="info" aria-expanded="false">More</button><button class="off">Turn off</button></div>
-      <div class="more"><p class="note"></p><div class="row modes"><button data-choice="auto">Automatic</button><button data-choice="quick">Always quick</button></div>
-      <div class="row acts"><button class="allow">Allow</button><button class="faster">No wait on this site</button><button class="retry">Try again</button></div></div></div>`;
+      [aria-pressed=true] { background: #e9f5ee; color: #14201a }`;
+  constructor(act) {
+    this.host = document.createElement("div");
+    this.host.dataset.musicRemover = "sign";
+    this.host.popover = "manual"; // above everything, in full screen too
+    this.host.style.cssText = "all:initial;position:fixed;inset:auto;margin:0;border:0;padding:0;background:none;overflow:visible;z-index:2147483647";
+    const root = (this.root = this.host.attachShadow({ mode: "closed" }));
+    const look = new CSSStyleSheet();
+    look.replaceSync(Pill.LOOK);
+    root.adoptedStyleSheets = [look];
+    // Built piece by piece: some sites forbid turning text into page parts.
+    const make = (tag, properties, ...inside) => {
+      const node = document.createElement(tag);
+      for (const [name, value] of Object.entries(properties)) node.setAttribute(name, value);
+      node.append(...inside);
+      return node;
+    };
+    const button = (name, text, more = {}) => make("button", { type: "button", class: name, ...more }, text);
+    root.append(make("div", { class: "pill", role: "status" },
+      make("div", { class: "top" }, make("span", { class: "dot" }), make("span", { class: "name" }), button("info", "More", { "aria-expanded": "false" }), button("off", "Turn off")),
+      make("div", { class: "more" },
+        make("p", { class: "note" }),
+        make("div", { class: "row modes" }, button("choice", "Automatic", { "data-choice": "auto" }), button("choice", "Always quick", { "data-choice": "quick" })),
+        make("div", { class: "row acts" }, button("allow", "Allow"), button("faster", "No wait on this site"), button("retry", "Try again")))));
     this.$ = (name) => root.querySelector(name);
     this.pill = this.$(".pill");
     this.$(".off").onclick = () => act({ stop: true });
