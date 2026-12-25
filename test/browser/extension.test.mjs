@@ -1,6 +1,7 @@
 // What a viewer meets, in a real Chrome with the real models.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { beginnings, loud, sleep, stage } from "../helpers/stage.mjs";
 
 let s, page, mode; // `mode` is what this computer can do: "clean", or "quick" when it is slow
@@ -167,6 +168,36 @@ test("moving to another page never lets the music through", { timeout: 90000 }, 
   assert.equal((await s.status()).state, "on");
   await off();
 });
+
+for (const kind of ["webm", "mp4"]) {
+  test(`a streaming player (${kind}) is cleaned ahead of time, with nothing running late`, { timeout: 120000 }, async (t) => {
+    page = await s.show("about:blank");
+    // What the extension does itself where the viewer allowed it.
+    await page.send("Page.enable");
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: readFileSync("extension/page/tap.js", "utf8") });
+    await page.run(`location.href = "${s.web.url}/pages/stream.html?sound=${kind}"`);
+    await s.until("the player", () => page.run("window.v?.readyState > 2").catch(() => false));
+    await page.run("v.muted = true; v.play(); 1");
+    await click();
+    await s.until("a decision", async () => { const now = await s.status(); return now?.state === "on" && now.speed; }, 90000);
+    const { speed } = await s.status();
+    if (speed.window + speed.hop * 128 > 1.2) return t.skip(`this computer is too busy: ${JSON.stringify(speed)}`);
+    await s.playing("early");
+    await s.until("early sound", async () => (await s.status()).early > 3);
+    assert.equal(await page.run(`document.querySelectorAll('${HELD}').length`), 0, "no picture has to wait");
+    const before = await s.status(), heard = await s.listen(8), after = await s.status();
+    t.diagnostic(`early for ${(after.early - before.early).toFixed(1)} of ${(after.played - before.played).toFixed(1)} s, in ${loud(heard.in).toFixed(0)} dB, out ${loud(heard.out).toFixed(0)} dB`);
+    assert.ok(after.early - before.early > (after.played - before.played) * 0.9);
+    // Where are the words in what comes out, and where is the video? They belong at even seconds.
+    const [media, at] = await page.run("[v.currentTime, performance.timeOrigin + performance.now()]");
+    const apart = beginnings(heard.out, heard.rate).map((word) => { const place = media + (heard.at + word * 1000 - at) / 1000, d = ((place % 2) + 2) % 2; return Math.round((d > 1 ? d - 2 : d) * 1000); });
+    t.diagnostic(`words after their moment in the video, ms: ${apart.join(" ")}`);
+    assert.ok(apart.length >= 2 && apart.every((d) => Math.abs(d) < 90));
+    await page.run("v.currentTime = 30");
+    await s.until("sound after a jump", async () => (await s.status()).early > after.early + 1, 15000);
+    await off();
+  });
+}
 
 test("a locked video is refused, and nothing is heard", { timeout: 60000 }, async () => {
   await begin("/pages/video.html");

@@ -1,5 +1,5 @@
 // The button. Starts and stops cleaning a tab, and keeps the button's face true.
-const PAGE = ["page/captions.js", "page/hold.js", "page/pill.js", "page/page.js"];
+const PAGE = ["page/captions.js", "page/ahead.js", "page/hold.js", "page/pill.js", "page/page.js"];
 
 const FACE = {
   loading: ["…", "#5b6b63", "Getting ready"],
@@ -88,14 +88,25 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (status) face(tabId, status.state);
   if (off && by !== "failed") face(tabId, null);
   if (allow) chrome.windows.create({ url: chrome.runtime.getURL(`pages/allow.html?tab=${tabId}`), type: "popup", width: 460, height: 420 });
+  if (message.faster) chrome.tabs.get(tabId).then((tab) => chrome.windows.create({ url: chrome.runtime.getURL(`pages/faster.html?tab=${tabId}&site=${encodeURIComponent(new URL(tab.url).origin)}`), type: "popup", width: 460, height: 420 }));
+  if (message.tapSite) tapSites().then(() => chrome.tabs.reload(tabId));
   if (retry) again(tabId);
-  if (message.allowed) addToPage(tabId);
+  if (message.allowed) tapSites().then(() => addToPage(tabId));
 });
 async function again(tabId) {
   await sound({ do: "stop" }).catch(() => {});
   const tab = await chrome.tabs.get(tabId);
   await begin(tab);
 }
+
+/** Where the viewer allowed it, listen from the start of a page to the sound it loads. */
+async function tapSites() {
+  const { origins = [] } = await chrome.permissions.getAll();
+  await chrome.scripting.unregisterContentScripts({ ids: ["tap"] }).catch(() => {});
+  if (origins.length) await chrome.scripting.registerContentScripts([{ id: "tap", matches: origins, js: ["page/tap.js"], world: "MAIN", runAt: "document_start", allFrames: true }]);
+}
+chrome.permissions.onAdded.addListener(tapSites);
+chrome.permissions.onRemoved.addListener(tapSites);
 
 // The page changed under us: the sound is still captured, so put the picture part back.
 chrome.tabs.onUpdated.addListener(async (tabId, change) => {

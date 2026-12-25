@@ -1,16 +1,18 @@
 // Runs in every frame of a tab being cleaned: finds what plays, holds its picture, and reports.
 globalThis.musicRemover.stop?.();
 globalThis.musicRemover.stop = (() => {
-  const { Hold, Pill } = globalThis.musicRemover;
+  const { Ahead, Hold, Pill } = globalThis.musicRemover;
   const FEED = /\/(shorts|reels?|clips)(\/|$)|(^|\.)tiktok\.com|(^|\.)snapchat\.com\/spotlight/;
   const top = window === window.top;
   const holds = new Map(), starts = [], known = new WeakMap(), listen = new AbortController();
   let status = { state: "loading" }, port = null, sent = "", over = false, waitUntil = 0, feed = false, roots = [document];
   const pill = top ? new Pill((message) => port?.postMessage(message)) : null;
 
+  const ahead = new Ahead((message) => port?.postMessage(message));
+
   // ---- what plays here ----
   const everything = () => roots.flatMap((root) => [...root.querySelectorAll("video, audio")]);
-  const large = (video) => { const box = video.getBoundingClientRect(); return box.width >= 160 && box.height >= 90; };
+  const large = (video) => { const box = video.getBoundingClientRect(); return box.width >= 160 && box.height >= 90 ? box.width * box.height : 0; };
   const loud = (media) => !media.muted && media.volume > 0;
   /** Playing, about to, or just over with its last seconds still on their way. */
   const plays = (media) => {
@@ -21,7 +23,7 @@ globalThis.musicRemover.stop = (() => {
   function explore() {
     roots = [document];
     for (let i = 0; i < roots.length && i < 200; i++) for (const node of roots[i].querySelectorAll("*")) { const inside = node.shadowRoot ?? (node.localName.includes("-") && node instanceof HTMLElement ? chrome.dom?.openOrClosedShadowRoot?.(node) : null); if (inside && !node.dataset?.musicRemover) roots.push(inside); }
-    for (const root of roots) if (!known.has(root)) { known.set(root, {}); for (const name of ["play", "playing", "pause", "ended", "volumechange", "loadeddata", "emptied", "encrypted", "seeked", "enterpictureinpicture", "leavepictureinpicture"]) root.addEventListener(name, heard, { capture: true, signal: listen.signal, passive: true }); }
+    for (const root of roots) if (!known.has(root)) { known.set(root, {}); for (const name of ["play", "playing", "pause", "ended", "volumechange", "loadeddata", "emptied", "encrypted", "seeked", "ratechange", "enterpictureinpicture", "leavepictureinpicture"]) root.addEventListener(name, heard, { capture: true, signal: listen.signal, passive: true }); }
   }
   function heard({ type, target }) {
     if (!(target instanceof HTMLMediaElement)) return;
@@ -54,9 +56,12 @@ globalThis.musicRemover.stop = (() => {
     feed = FEED.test(location.hostname + location.pathname) || starts.length >= 4 || (feed && short);
     const locked = videos.some((video) => video.mediaKeys || known.get(video)?.locked);
     const loose = videos.some((video) => document.pictureInPictureElement === video || !video.requestVideoFrameCallback);
-    keepUp(videos, locked || loose);
+    const main = videos.reduce((best, video) => (!best || large(video) > large(best) ? video : best), null) ?? (ahead.video?.isConnected ? ahead.video : null);
+    const early = !!main && videos.length <= 1 && !locked && ahead.suits(main);
+    ahead.follow(early ? main : null);
+    keepUp(videos, locked || loose || status.mode === "early");
     const facts = {
-      playing: playing.length > 0, media: media.length > 0, held: holds.size > 0, feed, locked, loose,
+      playing: playing.length > 0, media: media.length > 0, held: holds.size > 0, feed, locked, loose, early,
       volume: playing.length ? Math.max(...playing.map((one) => one.volume)) : media.some((one) => plays(one)) ? 0 : null,
     };
     const text = JSON.stringify(facts);
@@ -109,8 +114,8 @@ globalThis.musicRemover.stop = (() => {
     if (!pill || over) return;
     const { state, mode, reason, delay, choice } = status;
     const embed = reason === "loose" && !everything().some(plays) && [...document.querySelectorAll("iframe")].some((frame) => { const box = frame.getBoundingClientRect(); return box.width >= 280 && box.height >= 150; });
-    const key = state === "preparing" && !status.settling && mode === "quick" && everything().some(plays) ? "quick" : state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "clean" ? "clean" : embed ? "embed" : ["feed", "slow", "loose"].includes(reason) ? reason : mode ? "quick" : "loading";
-    pill.say(key, { delay, choice, allow: embed });
+    const key = state === "preparing" && !status.settling && mode === "quick" && everything().some(plays) ? "quick" : state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "early" ? "early" : mode === "clean" ? "clean" : embed ? "embed" : ["feed", "slow", "loose"].includes(reason) ? reason : mode ? "quick" : "loading";
+    pill.say(key, { delay, choice, allow: embed, faster: key === "clean" && !ahead.here });
     seat();
   }
   function seat() {
@@ -135,6 +140,7 @@ globalThis.musicRemover.stop = (() => {
     over = true;
     for (const hold of holds.values()) hold.stop();
     holds.clear();
+    ahead.stop();
     clearInterval(timer);
     clearInterval(explorer);
     listen.abort();

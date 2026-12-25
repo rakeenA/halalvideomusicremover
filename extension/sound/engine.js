@@ -1,7 +1,7 @@
 // The worker every sound goes through. It runs the small speech model itself, and asks the
 // big model, in a worker of its own, for clearer voices when there is time for that.
 import * as ort from "../vendor/ort.wasm.min.mjs";
-import { AHEAD, FADE } from "./plan.js";
+import { Early } from "./early.js";
 import { Slices } from "./slices.js";
 import { HOP, LAG, loadSpeech, polisher } from "./speech.js";
 import { RATE, WINDOW } from "./voices.js";
@@ -9,7 +9,7 @@ import { RATE, WINDOW } from "./voices.js";
 const file = (path) => new URL(path, import.meta.url).href;
 const failed = (error) => postMessage({ failed: String(error?.stack || error) });
 let newSpeech, pipe, big, job = null; // `job` is what is being cleaned right now
-let bigBusy = false, nextId = 0;
+let bigBusy = false, free = null, nextId = 0;
 const asked = new Map();
 
 self.onmessage = async ({ data }) => {
@@ -27,10 +27,17 @@ self.onmessage = async ({ data }) => {
       }
       postMessage({ ready: true, hop });
     }
+    if (data.early && job?.early) {
+      const { sound, at, end } = data.early;
+      if (end) job.early.end = end;
+      if (sound) job.early.feed(sound.start, sound.left, sound.right);
+      if (at !== undefined) job.early.at(at);
+    }
     if (data.big) {
       big = data.big;
       big.onmessage = ({ data }) => {
         bigBusy = false;
+        free?.();
         asked.get(data.id)?.(data.voices);
       };
     }
@@ -65,31 +72,39 @@ function separate(stereo, patience) {
       asked.delete(id);
       done(voices);
     };
-    const timer = setTimeout(end, (patience / RATE) * 1000, null);
+    const timer = patience < Infinity ? setTimeout(end, (patience / RATE) * 1000, null) : 0;
     asked.set(id, end);
     big.postMessage({ id, stereo }, stereo.map((channel) => channel.buffer));
   });
 }
 
+/** The same without hurry, for sound that is not due yet. */
+async function separateEarly(stereo) {
+  while (bigBusy) await new Promise((done) => (free = done));
+  return separate(stereo, Infinity);
+}
+
 /** Start afresh from sample `at`: the mode changed, or the viewer jumped to another moment. */
 function restart({ epoch, at, mode, delay, plan }) {
   if (job) job.closed = true;
-  if (job?.slices) job.slices.closed = true;
+  for (const part of [job?.slices, job?.early]) if (part) part.closed = true;
   const speech = newSpeech(), mine = (job = { epoch, at, captured: at, since: performance.now(), queue: Promise.resolve() });
-  const send = (start, left, right) => {
+  const send = (start, left, right, early = false) => {
     if (mine.closed) return;
     // Never pass on something that is not sound.
     for (const channel of [left, right]) for (let i = 0; i < channel.length; i++) if (!(Math.abs(channel[i]) <= 4)) channel[i] = 0;
-    pipe.postMessage({ epoch, start, left, right }, left === right ? [left.buffer] : [left.buffer, right.buffer]);
+    pipe.postMessage({ epoch, start, left, right, early }, left === right ? [left.buffer] : [left.buffer, right.buffer]);
   };
-  if (mode === "quick") {
+  if (mode === "early") {
+    mine.early = new Early({ window: WINDOW, separate: separateEarly, polisher: () => polisher(newSpeech()), out: (start, left, right) => send(start, left, right, true) });
+    postMessage({ earlyReady: true });
+  }
+  if (mode !== "clean") {
     mine.take = async ({ start, left, right }) => {
       // Too late to be heard: skip it, or everything after it would be late as well.
-      if (mine.captured - start > delay) {
-        const silence = new Float32Array(HOP);
-        if (start - HOP >= at) send(start - HOP, silence, silence);
-        return;
-      }
+      if (mine.captured - start > delay) return;
+      // Better sound is there already for the next second or so.
+      if (mine.early && mine.early.next - mine.early.position > RATE * 2.5) return;
       const mix = new Float32Array(HOP);
       for (let i = 0; i < HOP; i++) mix[i] = (left[i] + right[i]) / 2;
       const voice = Float32Array.from(await speech(mix));

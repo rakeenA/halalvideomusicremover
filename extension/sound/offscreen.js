@@ -2,7 +2,9 @@
 //
 // While a tab is captured, Chrome itself no longer plays it. Only what we play is heard,
 // so whatever goes wrong here ends in silence and not in music.
-import { cleanest, QUICK } from "./plan.js";
+import { EVERY } from "./early.js";
+import { Pieces } from "./pieces.js";
+import { cleanest, early, QUICK } from "./plan.js";
 import { RATE } from "./voices.js";
 
 /** Chrome hands over a tab's sound about this long after its picture (measured: 88 to 117 ms). */
@@ -45,6 +47,7 @@ class Engine {
     this.small = this.hire("engine.js", (data) => {
       if (data.ready) this.isReady(data.hop);
       if (data.progress) session?.progress(data.progress);
+      if (data.earlyReady) session?.feedAgain();
     });
     this.ready = new Promise((yes, no) => { this.isReady = yes; this.isBroken = no; });
     this.ready.catch(() => {});
@@ -69,6 +72,7 @@ class Engine {
     return (this.plan ??= new Promise((yes) => {
       this.large = this.hire("voices-worker.js", async ({ seconds }) => {
         this.speed = { window: seconds, hop: await this.ready };
+        this.early = early(seconds, this.speed.hop, EVERY);
         yes(cleanest(seconds, this.speed.hop));
       });
       const wire = new MessageChannel();
@@ -131,6 +135,7 @@ class Session {
         this.follow(message.facts.volume);
         this.decide();
       }
+      if (message.ahead) this.ahead(message.ahead);
       // Sound from before the jump is still arriving; let it pass first.
       if (message.jumped && this.mode === "clean") setTimeout(() => (this.stopped || this.mode !== "clean" ? null : this.restart()), CAPTURE_LAG * 1000);
       if (message.choice) {
@@ -141,24 +146,31 @@ class Session {
       if (message.stop) this.stop("you");
       if (message.retry) this.tell("background", { retry: true });
       if (message.allow) this.tell("background", { allow: true });
+      if (message.faster) this.tell("background", { faster: true });
     });
     this.update();
   }
   get facts() {
     const all = [...this.pages.values()].map((page) => page.facts);
     const any = (name) => all.some((facts) => facts[name]);
-    return Object.fromEntries(["playing", "media", "held", "feed", "locked", "loose"].map((name) => [name, any(name)]));
+    return Object.fromEntries(["playing", "media", "held", "feed", "locked", "loose", "early"].map((name) => [name, any(name)]));
   }
 
   /** Which mode fits what is on the page now? */
   async decide() {
     if (this.state !== "on" || this.stopped) return;
-    const { feed, locked, loose, playing, media, held } = this.facts;
+    const { feed, locked, loose, playing, media, held, early } = this.facts;
     if (locked) return this.end("locked");
     // Quick needs no wait: right for short videos one after another, and for pictures that cannot be held back.
     this.reason = this.choice === "quick" ? "chosen" : this.slow ? "slow" : feed ? "feed" : loose ? "loose" : null;
     // What plays without our seeing it (inside another site's frame, say) cannot be held back either.
     if (!this.reason && !playing && !(held && this.mode === "clean")) this.reason = "loose";
+    // The best of all: the page has loaded the sound already, so nobody has to wait for it.
+    if (early && !this.noEarly && engine.early && !["chosen", "feed"].includes(this.reason) && (playing || this.mode === "early")) {
+      this.reason = null;
+      this.rest(false);
+      return this.use((this.earlyPlan ??= { ...QUICK[1], mode: "early" }));
+    }
     this.rest(!this.reason && held && !playing);
     this.use(this.reason || !this.cleanest ? QUICK[this.patience] : this.cleanest);
     if (!this.reason && !this.cleanest) this.prepare();
@@ -205,6 +217,33 @@ class Session {
     }
   }
 
+  /** What a page has loaded, and where its video is. */
+  feedAgain() {
+    if (this.mode !== "early" || !this.pieces) return;
+    if (this.place) this.ahead(this.place);
+    this.pieces.again();
+  }
+  ahead({ fresh, media, at, still, end, ...piece }) {
+    if (fresh) {
+      this.pieces?.close();
+      this.pieces = new Pieces(
+        (start, left, right) => this.mode === "early" ? engine?.small.postMessage({ early: { sound: { start, left, right } } }, [left.buffer, right.buffer]) : null,
+        (why) => { console.info(`not cleaning ahead: ${why}`); this.noEarly = true; this.decide(); },
+      );
+      this.noEarly = false;
+      if (this.mode === "early") this.restart();
+      return;
+    }
+    if (piece.stream) return this.pieces?.take(piece);
+    if (!this.pieces) return;
+    this.place = { media, at, still, end };
+    this.pieces.at(media);
+    if (this.mode !== "early") return;
+    const { contextTime, performanceTime } = this.context.getOutputTimestamp();
+    this.node.port.postMessage({ place: { media: media * RATE, still, time: contextTime + (at - performance.timeOrigin - performanceTime) / 1000 } });
+    engine.small.postMessage({ early: { at: Math.round(media * RATE), end: Math.round(end * RATE) } });
+  }
+
   /** Once a second: did cleaned sound keep arriving too late? Then allow it more time. */
   count(counts) {
     const late = counts.late - this.counts.late, played = counts.played - this.counts.played;
@@ -235,7 +274,7 @@ class Session {
   // ---- telling people ----
   status() {
     const { state, mode, choice, reason, preparing, tabId, why, resting } = this;
-    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: CAPTURE_LAG + (this.context?.outputLatency ?? 0), late: this.counts.late / RATE, played: this.counts.played / RATE, work: this.work, speed: engine?.speed };
+    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1 && !this.facts.early, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: CAPTURE_LAG + (this.context?.outputLatency ?? 0), late: this.counts.late / RATE, played: this.counts.played / RATE, early: (this.counts.early ?? 0) / RATE, work: this.work, speed: engine?.speed };
   }
   update() {
     const status = this.status();
@@ -262,6 +301,7 @@ class Session {
   stop(by) {
     if (this.stopped) return;
     this.stopped = true;
+    this.pieces?.close();
     clearTimeout(this.restTimer);
     const message = { off: true, by, back: by === "you" && this.mode === "clean" ? this.plan.delay / RATE : 0 };
     for (const { port } of this.pages.values()) port.postMessage(message);

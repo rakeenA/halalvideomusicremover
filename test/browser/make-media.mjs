@@ -13,4 +13,7 @@ const coded = ["-c:v", "libvpx", "-b:v", "600k", "-deadline", "realtime", "-cpu-
 run("words.webm", ["-f", "lavfi", "-t", seconds, "-i", picture, "-f", "lavfi", "-t", seconds, "-i", word, ...coded, "-shortest"].map(String));
 run("words-hum.webm", ["-f", "lavfi", "-t", seconds, "-i", picture, "-f", "lavfi", "-t", seconds, "-i", word, "-f", "lavfi", "-t", seconds, "-i", hum, "-filter_complex", "[1][2]amix=inputs=2:normalize=0[a]", "-map", "0:v", "-map", "[a]", ...coded].map(String));
 run("hum.webm", ["-f", "lavfi", "-t", seconds, "-i", picture, "-f", "lavfi", "-t", seconds, "-i", hum, ...coded].map(String));
+run("ahead-audio.webm", ["-i", `${out}/words-hum.webm`, "-vn", "-c:a", "copy", "-f", "webm", "-cluster_time_limit", "1000", "-dash", "1"]);
+run("ahead-video.webm", ["-i", `${out}/words-hum.webm`, "-an", "-c:v", "copy", "-f", "webm", "-dash", "1"]);
+run("ahead-audio.mp4", ["-i", `${out}/words-hum.webm`, "-vn", "-c:a", "aac", "-b:a", "128k", "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "1000000"]);
 console.log("media ready");

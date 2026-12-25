@@ -25,10 +25,10 @@ export async function stage() {
   return {
     web, chrome, errors, until, status, sound,
     async show(path) {
-      const { targetId } = await chrome.send("Target.createTarget", { url: path.startsWith("http") ? path : web.url + path });
+      const { targetId } = await chrome.send("Target.createTarget", { url: /^(http|about)/.test(path) ? path : web.url + path });
       const page = await chrome.attach((target) => target.targetId === targetId);
       page.id = targetId;
-      await until("the page", () => page.run('location.href !== "about:blank" && document.readyState === "complete"'));
+      await until("the page", () => page.run('(location.href !== "about:blank" || ' + (path === "about:blank") + ') && document.readyState === "complete"'));
       return page;
     },
     async press(page) {

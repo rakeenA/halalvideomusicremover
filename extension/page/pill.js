@@ -5,6 +5,7 @@
     preparing: ["Getting ready…", "Loading the voice model. Only the first time takes this long."],
     wait: ["Starting…", "The picture waits so it matches the voices."],
     clean: ["Music removed", "Cleanest voices. Picture and sound run about {delay} seconds late, together."],
+    early: ["Music removed", "Cleanest voices, with no wait: this page loads its sound ahead of time."],
     quick: ["Music removed", "Quick mode: almost no wait, voices a little less clear."],
     feed: ["Music removed", "Quick mode, because short videos follow one another here."],
     slow: ["Music removed", "Quick mode, because this computer is too busy or too slow for the cleanest voices."],
@@ -40,12 +41,13 @@
     </style>
     <div class="pill" role="status"><div class="top"><span class="dot"></span><span class="name"></span><button class="info" aria-expanded="false">More</button><button class="off">Turn off</button></div>
       <div class="more"><p class="note"></p><div class="row modes"><button data-choice="auto">Cleanest</button><button data-choice="quick">Quick</button></div>
-      <div class="row acts"><button class="allow">Allow</button><button class="retry">Try again</button></div></div></div>`;
+      <div class="row acts"><button class="allow">Allow</button><button class="faster">No wait on this site</button><button class="retry">Try again</button></div></div></div>`;
     this.$ = (name) => root.querySelector(name);
     this.pill = this.$(".pill");
     this.$(".off").onclick = () => act({ stop: true });
     this.$(".retry").onclick = () => act({ retry: true });
     this.$(".allow").onclick = () => act({ allow: true });
+    this.$(".faster").onclick = () => act({ faster: true });
     this.$(".info").onclick = () => this.open(!this.pill.classList.contains("open"));
     for (const button of root.querySelectorAll("[data-choice]")) button.onclick = () => act({ choice: button.dataset.choice });
     // Clicks here are not meant for the player underneath.
@@ -69,7 +71,7 @@
     this.$(".info").setAttribute("aria-expanded", on);
     this.$(".info").textContent = on ? "Less" : "More";
   }
-  say(key, { delay = 0, choice = "auto", allow = false } = {}) {
+  say(key, { delay = 0, choice = "auto", allow = false, faster = false } = {}) {
     const bad = key === "failed" || key === "locked", busy = ["loading", "preparing", "wait"].includes(key);
     const [name, note] = Pill.TEXT[key];
     this.$(".name").textContent = name;
@@ -79,7 +81,8 @@
     this.$(".modes").hidden = bad || busy;
     this.$(".retry").hidden = key !== "failed";
     this.$(".allow").hidden = !allow;
-    this.$(".acts").hidden = !allow && key !== "failed";
+    this.$(".faster").hidden = !faster;
+    this.$(".acts").hidden = !allow && !faster && key !== "failed";
     this.$(".info").hidden = bad;
     if (bad) this.pill.classList.add("open");
     for (const button of this.root.querySelectorAll("[data-choice]")) button.setAttribute("aria-pressed", (button.dataset.choice === "quick") === (choice === "quick"));

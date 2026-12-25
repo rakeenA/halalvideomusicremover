@@ -8,6 +8,9 @@ export const FADE = hops(0.1), AHEAD = hops(0.2);
 /** Quick mode: the speech model's own delay, and time for the trip to the worker and back. More of it when the computer is busy. */
 export const QUICK = [0.06, 0.16, 0.4].map((spare) => ({ mode: "quick", delay: LAG.quick + hops(spare) }));
 
+/** For sound the page has already loaded: nothing waits, so there is only the speed to look at. */
+export const early = (seconds, hop, every) => seconds + (every / HOP) * hop < (every / RATE) * 0.85;
+
 /**
  * The best plan for a computer that needs `seconds` per window of the big model and `hop` seconds
  * per hop of the small one. Null if it is too slow for the big model.
