@@ -129,3 +129,32 @@ test("the gate never touches a voice with nothing behind it, even one the detect
   const voice = noise(5 * RATE), out = await gated({ original: voice, kept: voice, voice: () => false });
   for (let i = 0; i < 4 * RATE; i++) assert.ok(Math.abs(out[i] - voice[i]) < 1e-6);
 });
+
+test("a voice with nothing behind it is recognised, and any doubt means there may be music", async () => {
+  const { voiceOnly } = await import("../extension/sound/chain.js");
+  const tone = (at, loud, pitch) => Float32Array.from({ length: HOP }, (_, i) => loud * Math.sin((at * HOP + i) * pitch));
+  /** Runs `seconds` of voice, with `music` behind it, and gives the last word on it. */
+  const judge = (likely) => {
+    const sure = voiceOnly(async () => likely.now);
+    let at = 0;
+    return async (seconds, { music = 0, raw = false, voice = 0.2 } = {}) => {
+      let last;
+      for (const end = at + Math.round((seconds * RATE) / HOP); at < end; at++) {
+        const v = tone(at, voice, 0.05), original = tone(at, music, 0.11).map((m, i) => m + v[i]);
+        last = await sure(v, v, original, raw);
+      }
+      return last;
+    };
+  };
+  const likely = { now: 1 }, run = judge(likely);
+  assert.equal(await run(4), 0, "too early to say");
+  assert.equal(await run(2), 1, "only a voice");
+  assert.equal(await run(0.3, { music: 0.1 }), 0, "music joins");
+  assert.equal(await run(3), 0, "music may come back");
+  assert.equal(await run(3), 1, "it stayed away");
+  likely.now = 0;
+  assert.equal(await run(0.6), 0, "whatever is left, it is not a voice");
+  likely.now = 1;
+  assert.equal(await run(0.1), 1, "the voice goes on");
+  assert.equal(await run(0.1, { raw: true }), 0, "the big model had no time to look");
+});

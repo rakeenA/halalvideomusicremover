@@ -30,10 +30,21 @@ export async function loadDetector(ort, file) {
   };
 }
 
-/** One hop in, one hop out, `look` hops later, so that it can open before a voice begins. */
-export function gate(detect, look) {
-  const waiting = [];
-  let count = 0, lastVoice = -Infinity, kept = 0, removed = 0, gain = 1;
+// From 44.1 to 16 kHz every new sample falls on one of 160 places between two old ones.
+const PLACES = 160, weights = [];
+function weigh(place) {
+  const all = new Float64Array(TAPS * 2);
+  let whole = 0;
+  for (let i = 1 - TAPS; i <= TAPS; i++) {
+    const x = i - place / PLACES;
+    whole += all[i + TAPS - 1] = (x === 0 ? 1 : Math.sin((Math.PI * x) / STEP) / ((Math.PI * x) / STEP)) * (0.5 + 0.5 * Math.cos((Math.PI * x) / (TAPS + 1)));
+  }
+  return all.map((w) => w / whole);
+}
+
+/** Follows sound hop by hop, and says after each one how many hops ago there was last a sign of a voice. */
+export function ear(detect, enough = UNLIKELY) {
+  let since = Infinity;
   // Down to 16 kHz, a block at a time.
   let sound = new Float32Array(TAPS * 2), next = TAPS, small = [];
   const lower = (hop) => {
@@ -41,20 +52,32 @@ export function gate(detect, look) {
     all.set(sound);
     all.set(hop, sound.length);
     while (next + TAPS < all.length) {
-      const at = Math.floor(next), part = next - at;
-      let sum = 0, whole = 0;
-      for (let i = 1 - TAPS; i <= TAPS; i++) {
-        const x = i - part, w = (x === 0 ? 1 : Math.sin((Math.PI * x) / STEP) / ((Math.PI * x) / STEP)) * (0.5 + 0.5 * Math.cos((Math.PI * x) / (TAPS + 1)));
-        sum += all[at + i] * w;
-        whole += w;
-      }
-      small.push(sum / whole);
+      const place = Math.round(next * PLACES), at = Math.floor(place / PLACES), w = (weights[place % PLACES] ??= weigh(place % PLACES));
+      let sum = 0;
+      for (let i = 0; i < TAPS * 2; i++) sum += all[at + 1 - TAPS + i] * w[i];
+      small.push(sum);
       next += STEP;
     }
     const drop = Math.max(0, Math.floor(next) - TAPS);
     sound = all.slice(drop);
     next -= drop;
   };
+  return async (voice) => {
+    since++;
+    lower(voice);
+    while (small.length >= BLOCK) {
+      const likely = await detect(Float32Array.from(small.slice(0, BLOCK)));
+      small = small.slice(BLOCK);
+      if (likely >= enough) since = 0;
+    }
+    return since;
+  };
+}
+
+/** One hop in, one hop out, `look` hops later, so that it can open before a voice begins. */
+export function gate(detect, look) {
+  const waiting = [], listen = ear(detect);
+  let kept = 0, removed = 0, gain = 1;
   return async (original, left, right) => {
     const voice = new Float32Array(HOP);
     let energyKept = 0, energyRemoved = 0;
@@ -65,16 +88,10 @@ export function gate(detect, look) {
     }
     kept += (energyKept - kept) / NEAR;
     removed += (energyRemoved - removed) / NEAR;
-    lower(voice);
-    while (small.length >= BLOCK) {
-      const likely = await detect(Float32Array.from(small.slice(0, BLOCK)));
-      small = small.slice(BLOCK);
-      if (likely >= UNLIKELY) lastVoice = count;
-    }
-    count++;
+    const since = await listen(voice);
     waiting.push([Float32Array.from(left), Float32Array.from(right)]);
     if (waiting.length <= look) return [new Float32Array(HOP), new Float32Array(HOP)];
-    const hop = waiting.shift(), open = count - lastVoice < look + NEAR || removed <= kept;
+    const hop = waiting.shift(), open = since + 1 < look + NEAR || removed <= kept;
     const from = gain, to = open ? 1 : Math.max(LEAST, gain - 0.05); // opens at once, closes over a fifth of a second
     gain = to;
     if (from < 1 || to < 1) for (const channel of hop) for (let i = 0; i < HOP; i++) channel[i] *= from + ((to - from) * i) / HOP;
