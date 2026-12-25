@@ -12,11 +12,15 @@ globalThis.musicRemover.stop = (() => {
   const everything = () => roots.flatMap((root) => [...root.querySelectorAll("video, audio")]);
   const large = (video) => { const box = video.getBoundingClientRect(); return box.width >= 160 && box.height >= 90; };
   const loud = (media) => !media.muted && media.volume > 0;
-  const plays = (media) => (!media.paused && !media.ended && media.readyState > 1) || known.get(media)?.resume;
+  /** Playing, about to, or just over with its last seconds still on their way. */
+  const plays = (media) => {
+    const notes = known.get(media);
+    return (!media.paused && !media.ended && media.readyState > 1) || notes?.resume || (media.ended && holds.has(media) && performance.now() - notes?.ended < (status.delay + status.lag) * 1000 + 100);
+  };
   /** Pages built from closed-off parts keep their videos inside them. Look there too, now and then. */
   function explore() {
     roots = [document];
-    for (let i = 0; i < roots.length && i < 200; i++) for (const node of roots[i].querySelectorAll("*")) { const inside = node.shadowRoot ?? globalThis.chrome?.dom?.openOrClosedShadowRoot?.(node); if (inside && !node.dataset?.musicRemover) roots.push(inside); }
+    for (let i = 0; i < roots.length && i < 200; i++) for (const node of roots[i].querySelectorAll("*")) { const inside = node.shadowRoot ?? (node.localName.includes("-") && node instanceof HTMLElement ? chrome.dom?.openOrClosedShadowRoot?.(node) : null); if (inside && !node.dataset?.musicRemover) roots.push(inside); }
     for (const root of roots) if (!known.has(root)) { known.set(root, {}); for (const name of ["play", "playing", "pause", "ended", "volumechange", "loadeddata", "emptied", "encrypted", "seeked", "enterpictureinpicture", "leavepictureinpicture"]) root.addEventListener(name, heard, { capture: true, signal: listen.signal, passive: true }); }
   }
   function heard({ type, target }) {
@@ -24,13 +28,18 @@ globalThis.musicRemover.stop = (() => {
     if (!known.has(target)) known.set(target, {});
     const notes = known.get(target);
     if (type === "encrypted") notes.locked = true;
-    if (type === "emptied") notes.source = null;
+    if (type === "emptied") notes.source = notes.locked = null;
+    if (type === "ended") notes.ended = performance.now();
     if (type === "playing" && target instanceof HTMLVideoElement && large(target) && loud(target)) {
       const source = target.currentSrc || target;
       if (notes.source !== source) { notes.source = source; starts.push(performance.now()); }
     }
     // Another moment of the video: the sound on its way belongs to the old one.
-    if (type === "seeked" && holds.has(target) && !target.paused) port?.postMessage({ jumped: true });
+    const hold = holds.get(target);
+    if ((type === "seeked" || type === "playing") && hold?.jumped && !target.paused) {
+      hold.jumped = false;
+      port?.postMessage({ jumped: true });
+    }
     look();
   }
 
@@ -59,7 +68,7 @@ globalThis.musicRemover.stop = (() => {
   function keepUp(videos, impossible) {
     const on = status.state === "on" && status.mode && !impossible;
     for (const [video, hold] of holds) {
-      if (!on || !video.isConnected || !loud(video) || !large(video) || video.ended) { hold.stop(); holds.delete(video); }
+      if (!on || !video.isConnected || !loud(video) || !large(video) || !(plays(video) || video.paused) || (video.ended && !plays(video))) { hold.stop(); holds.delete(video); }
     }
     if (!on || document.hidden) return;
     for (const video of videos) if (!holds.has(video)) holds.set(video, new Hold(video, { delay: status.delay, lag: status.lag, onWait: waits }));

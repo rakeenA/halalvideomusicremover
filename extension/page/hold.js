@@ -14,9 +14,13 @@
     this.captions = new musicRemover.Captions(video, this.canvas);
     this.listen = new AbortController();
     const on = (target, names, act) => names.split(" ").forEach((name) => target.addEventListener(name, act, { signal: this.listen.signal, passive: true }));
-    on(video, "pause", () => this.run(false));
-    on(video, "play", () => this.run(true));
-    on(video, "seeking emptied", () => this.flush());
+    on(video, "pause", () => video.ended || this.run(false)); // at the end, what is still on its way plays out
+    on(video, "play", () => {
+      this.run(true);
+      if (this.fresh) this.onWait?.(this.hold / 1000);
+    });
+    on(video, "seeking", () => this.continues() || this.jump());
+    on(video, "emptied", () => this.jump());
     on(document, "fullscreenchange", () => this.place(true));
     on(document, "visibilitychange", () => document.hidden || this.flush());
     on(video, "pointermove", () => this.reveal());
@@ -40,7 +44,16 @@
     this.taken.run(playing);
     this.timer = setTimeout(() => this.played.run(playing), this.lag * 1000);
   }
-  /** The viewer jumped: what was on its way no longer matters. */
+  /** Not every "seek" is a jump: a video may loop, or its player may hop over a tiny hole. */
+  continues() {
+    const { loop, duration, currentTime } = this.video, before = this.lastMedia ?? -1;
+    return Math.abs(currentTime - before) < 0.4 || (loop && currentTime < 0.4 && duration - before < 1);
+  }
+  jump() {
+    this.jumped = true; // read by the page script, which tells the sound part
+    this.flush();
+  }
+  /** What was on its way no longer matters. */
   flush() {
     for (const slot of this.queue) slot.close();
     this.queue = [];
@@ -51,6 +64,7 @@
   take(now, frame) {
     if (this.stopped) return;
     this.video.requestVideoFrameCallback((now, frame) => this.take(now, frame));
+    this.lastMedia = frame.mediaTime;
     if (this.video.paused || this.video.seeking) return this.draw(this.video, frame.mediaTime); // looking around while paused
     if (this.fresh) {
       this.fresh = false;

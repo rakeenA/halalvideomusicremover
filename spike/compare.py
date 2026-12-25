@@ -58,15 +58,15 @@ def fast(mix, size):
     y = resample_poly(np.fromfile(t, "<f4"), 147, 160).astype("f"); return np.pad(y, (0, max(0, len(mix)-len(y))))[:len(mix)]
 def enhance(mix, size):
     """FastEnhancer from its authors' own files, one hop after another as it would run live."""
-    key = "fe" + size
+    key = "fe" + size; as_is = size.endswith("44"); size = size.removesuffix("44")  # "44": sound at 44.1 kHz fed as if it were 48
     if key not in sessions:
         o = ort.SessionOptions(); o.intra_op_num_threads = 1; sessions[key] = ort.InferenceSession(str(root / f"live/fast/fastenhancer_{size}.onnx"), o, providers=["CPUExecutionProvider"])
     s = sessions[key]; hop = s.get_inputs()[0].shape[1]; feed = {i.name: np.zeros(i.shape, "f") for i in s.get_inputs()[1:]}; late = 1024 - hop
-    x = resample_poly(mix, 160, 147).astype("f"); x = np.pad(x, (0, late + hop - (len(x) + late) % hop)); out = []; began = time.time()
+    x = mix if as_is else resample_poly(mix, 160, 147).astype("f"); x = np.pad(x, (0, late + hop - (len(x) + late) % hop)); out = []; began = time.time()
     for at in range(0, len(x), hop):
         got = s.run(None, {"wav_in": x[None, at:at+hop], **feed}); out.append(got[0][0]); feed = {k: v for k, v in zip(feed, got[1:])}
     enhance.speed = (time.time() - began) / (len(x) / 48000)
-    y = resample_poly(np.concatenate(out)[late:], 147, 160).astype("f"); return np.pad(y, (0, max(0, len(mix) - len(y))))[:len(mix)]
+    y = np.concatenate(out)[late:]; y = (y if as_is else resample_poly(y, 147, 160)).astype("f"); return np.pad(y, (0, max(0, len(mix) - len(y))))[:len(mix)]
 def turn_down(before, after, most):
     """Take over only what the second model turns down, and never by more than `most` dB."""
     from scipy.signal import stft as S, istft as I
