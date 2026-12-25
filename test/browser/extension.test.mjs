@@ -89,7 +89,7 @@ test("pausing stands still, and playing goes on without losing anything", { time
 
 test("jumping drops what was on its way", { timeout: 60000 }, async () => {
   const before = await s.status();
-  await page.run("v.currentTime = 20");
+  assert.ok(Math.abs(await page.run("window.was = v.currentTime, v.currentTime = (was + 15) % 38, v.currentTime - was")) > 5);
   if (mode === "clean") await s.until("a fresh start", async () => (await s.status()).round > before.round, 5000);
   await s.playing(mode);
   assert.ok(await held(page));
@@ -182,8 +182,8 @@ for (const kind of ["webm", "mp4"]) {
     await click();
     await s.until("a decision", async () => { const now = await s.status(); return now?.state === "on" && now.speed; }, 90000);
     const { speed } = await s.status();
-    t.diagnostic(`one second and a half of sound takes ${(speed.window + speed.real * 128).toFixed(2)} s`);
-    if (speed.window + speed.real * 128 > 0.74) return await off(), t.skip(`this computer is too busy: ${JSON.stringify(speed)}`);
+    t.diagnostic(`one second and a half of sound takes ${(speed.window + speed.hop * 128).toFixed(2)} s`);
+    if (speed.window + speed.hop * 128 > 0.74) return await off(), t.skip(`this computer is too busy: ${JSON.stringify(speed)}`);
     await s.playing("early");
     await s.until("early sound", async () => (await s.status()).early > 3);
     assert.equal(await page.run(`document.querySelectorAll('${HELD}').length`), 0, "no picture has to wait");
@@ -244,7 +244,8 @@ test("a second click while it is starting turns it off again, completely", { tim
 });
 
 test("a new address in the same page changes nothing", { timeout: 60000 }, async () => {
-  await begin("/pages/video.html", mode);
+  await begin("/pages/video.html"); // in whatever mode the computer manages just now
+  await s.until("a settled mode", async () => (await s.status()).state === "on");
   await sleep(1000);
   const before = await s.status();
   await page.run('history.pushState({}, "", "?another"); history.replaceState({}, "", "?third"); location.hash = "part"');
