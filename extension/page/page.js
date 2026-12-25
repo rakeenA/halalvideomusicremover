@@ -5,7 +5,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   const FEED = /\/(shorts|reels?|clips)(\/|$)|(^|\.)tiktok\.com|(^|\.)snapchat\.com\/spotlight/;
   const top = window === window.top;
   const holds = new Map(), starts = [], known = new WeakMap(), listen = new AbortController();
-  let status = { state: "loading" }, port = null, sent = "", over = false, waitUntil = 0, feed = false, roots = [document];
+  let status = { state: "loading" }, port = null, sent = "", over = false, waitUntil = 0, feed = false, blipped = false, roots = [document];
   const pill = top ? new Pill((message) => port?.postMessage(message)) : null;
 
   const ahead = new Ahead((message) => port?.postMessage(message));
@@ -101,7 +101,36 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     if (status.round !== before.round) for (const [video, hold] of holds) { hold.stop(); holds.delete(video); }
     look();
     if (!status.settling) goOn();
+    if (status.mode) blip();
+    if (status.lag !== before.lag) for (const hold of holds.values()) hold.setLag(status.lag);
     speak();
+  }
+  /**
+   * How long does this page's sound take to reach the extension? Play one short blip, too high and too
+   * soft to hear and in a tab that is silent anyway, and let the other side time it.
+   */
+  async function blip() {
+    if (blipped || !top) return;
+    blipped = true;
+    const context = new AudioContext();
+    try {
+      for (let i = 0; i < 20 && (context.state !== "running" || !context.getOutputTimestamp().performanceTime); i++) await new Promise((done) => setTimeout(done, 100));
+      if (context.state !== "running" || over) return;
+      port?.postMessage({ listen: true });
+      const tone = new OscillatorNode(context, { frequency: 19000 }), shape = new GainNode(context, { gain: 0 }), at = context.currentTime + 0.4;
+      shape.gain.setValueAtTime(0.02, at);
+      shape.gain.setValueAtTime(0, at + 0.03);
+      tone.connect(shape).connect(context.destination);
+      tone.start(at);
+      tone.stop(at + 0.05);
+      await new Promise((done) => setTimeout(done, 1100));
+      const { contextTime, performanceTime } = context.getOutputTimestamp();
+      port?.postMessage({ blip: performance.timeOrigin + performanceTime + (at - contextTime) * 1000 });
+    } catch {
+      // Then the usual value has to do.
+    } finally {
+      context.close();
+    }
   }
   function goOn() {
     if (over) return;

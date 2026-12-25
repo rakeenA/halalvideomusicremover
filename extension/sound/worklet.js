@@ -6,6 +6,9 @@
 // due, and is played exactly when the video gets there. Where both have something, early wins.
 const BLOCK = 512, SIZE = 1 << 19, BLOCKS = SIZE / BLOCK;
 
+/** A test tone far above speech, which the page plays once so that we can time how long sound takes to reach us. */
+const BLIP = 19000;
+
 class Shelf {
   constructor() {
     this.left = new Float32Array(SIZE);
@@ -53,6 +56,7 @@ registerProcessor("cleaner", class extends AudioWorkletProcessor {
       }
       if (data.restart) this.restart(data.restart);
       if (data.place) this.follow(data.place);
+      if (data.listen) this.ear = { left: Math.round((sampleRate * 3) / 128), usual: 1e-7 };
       if ("volume" in data) this.wanted = data.volume;
       if (data.record) this.tape = { in: [], out: [], from: this.now, time: currentTime };
       if (data.giveRecording) this.port.postMessage({ recording: this.tape });
@@ -83,9 +87,27 @@ registerProcessor("cleaner", class extends AudioWorkletProcessor {
     }
     this.aim = aim;
   }
+  /** Waits for the blip: how strong is that one pitch in this block, compared with the blocks before? */
+  hark(sound) {
+    let re = 0, im = 0;
+    for (let i = 0; i < sound.length; i++) {
+      const turn = (2 * Math.PI * BLIP * i) / sampleRate;
+      re += sound[i] * Math.cos(turn);
+      im += sound[i] * Math.sin(turn);
+    }
+    const power = (re * re + im * im) / sound.length ** 2;
+    if (power > 4e-6 && power > this.ear.usual * 30) {
+      this.port.postMessage({ blip: currentTime });
+      this.ear = null;
+    } else {
+      this.ear.usual += (power - this.ear.usual) * 0.1;
+      if (--this.ear.left <= 0) this.ear = null;
+    }
+  }
   process([input], [output]) {
     const [outLeft, outRight] = output, length = outLeft.length;
     const left = input[0], right = input[1] ?? left;
+    if (this.ear && left) this.hark(left);
     // Small differences are walked off one sample at a time, too little to hear.
     if (this.shift !== null && Math.abs(this.aim - this.shift) > 40) this.shift += Math.sign(this.aim - this.shift);
     for (let i = 0; i < length; i++, this.now++) {

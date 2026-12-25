@@ -7,7 +7,7 @@ import { Pieces } from "./pieces.js";
 import { cleanest, early, QUICK } from "./plan.js";
 import { RATE } from "./voices.js";
 
-/** Chrome hands over a tab's sound about this long after its picture (measured: 88 to 117 ms). */
+/** Chrome hands over a tab's sound about this long after its picture. Measured again in every session, if the page allows it. */
 const CAPTURE_LAG = 0.1;
 const IDLE_MINUTES = 5;
 
@@ -121,6 +121,7 @@ class Session {
     this.node = new AudioWorkletNode(context, "cleaner", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit" });
     this.node.port.onmessage = ({ data }) => {
       if (data.count) this.count(data.count);
+      if (data.blip) this.blip = this.heardAt(data.blip);
       if (data.recording) this.recorded?.(data.recording);
     };
     this.node.onprocessorerror = () => this.fail("The sound player stopped.");
@@ -157,6 +158,8 @@ class Session {
         this.decide();
       }
       if (message.ahead) this.ahead(message.ahead);
+      if (message.listen) this.node?.port.postMessage({ listen: true });
+      if (message.blip) this.measure(message.blip);
       // Sound from before the jump is still arriving; let it pass first.
       if (message.jumped && this.mode === "clean") setTimeout(() => (this.stopped || this.mode !== "clean" ? null : this.restart()), CAPTURE_LAG * 1000);
       if (message.choice) {
@@ -239,6 +242,18 @@ class Session {
   }
 
   /** What a page has loaded, and where its video is. */
+  /** When a sample that reaches us at `time` of our clock would leave the loudspeaker, on the clock all pages share. */
+  heardAt(time) {
+    const { contextTime, performanceTime } = this.context.getOutputTimestamp();
+    return performance.timeOrigin + performanceTime + (time - contextTime) * 1000;
+  }
+  /** The page played the blip at this moment. */
+  measure(played) {
+    const lag = (this.blip - played) / 1000;
+    if (!(lag > 0.01 && lag < 0.6)) return;
+    this.lag = lag;
+    this.update();
+  }
   feedAgain() {
     if (this.mode !== "early" || !this.pieces) return;
     if (this.place) this.ahead(this.place);
@@ -296,7 +311,7 @@ class Session {
   // ---- telling people ----
   status() {
     const { state, mode, choice, reason, preparing, tabId, why, resting } = this;
-    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1 && !this.facts.early, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: CAPTURE_LAG + (this.context?.outputLatency ?? 0), late: this.counts.late / RATE, played: this.counts.played / RATE, early: (this.counts.early ?? 0) / RATE, work: this.work, speed: engine?.speed };
+    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1 && !this.facts.early, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: this.lag ?? CAPTURE_LAG + (this.context?.outputLatency ?? 0), measured: !!this.lag, late: this.counts.late / RATE, played: this.counts.played / RATE, early: (this.counts.early ?? 0) / RATE, work: this.work, speed: engine?.speed };
   }
   update() {
     const status = this.status();

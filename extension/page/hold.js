@@ -57,6 +57,13 @@ class Stopwatch {
     video.requestVideoFrameCallback((now, frame) => this.take(now, frame));
     requestAnimationFrame(() => this.show());
   }
+  /** Better measured now. What is on its way moves along, so nothing jumps by more than the difference. */
+  setLag(lag) {
+    const change = (lag - this.lag) * 1000;
+    this.lag = lag;
+    this.hold += change;
+    for (const slot of this.queue) slot.due += change;
+  }
   setDelay(delay) {
     this.hold = (delay + this.lag) * 1000;
     // Keep a few seconds of frames affordable, on small computers above all.

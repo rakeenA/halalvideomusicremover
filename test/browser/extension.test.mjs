@@ -55,6 +55,7 @@ test("one click: music goes, voices stay, picture and sound together", { timeout
   })()`);
   const heard = await s.listen(12);
   t.diagnostic(`status: ${JSON.stringify(await s.status())}, picture: ${JSON.stringify(await page.run("({ flashes: flashes.length, paused: v.paused, at: v.currentTime, muted: v.muted })"))}, in ${loud(heard.in).toFixed(0)} dB, out ${loud(heard.out).toFixed(0)} dB, ${(heard.out.length / heard.rate).toFixed(1)} s heard`);
+  if (!(await s.status()).measured) t.diagnostic("the capture lag could not be measured");
   const flashes = await page.run("flashes"), words = beginnings(heard.out, heard.rate, Math.max(0.02, Math.max(...heard.out) * 0.12)).map((at) => heard.at + at * 1000);
   const apart = flashes.map((flash) => words.map((word) => word - flash).sort((a, b) => Math.abs(a) - Math.abs(b))[0]).filter((d) => Math.abs(d) < 900).sort((a, b) => a - b);
   t.diagnostic(`sound after picture, ms: ${apart.map(Math.round).join(" ")}`);
