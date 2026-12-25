@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>One video</title>
+<!-- ?file=words-hum.webm&controls -->
+<style>body { margin: 40px; font: 16px sans-serif; background: #eee } .player { position: relative; width: 640px; background: #000 } video { width: 100%; display: block } .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: #0008; color: #fff }</style>
+<h1>One video</h1>
+<div class="player"><video id="v" playsinline></video><div class="bar">The site's own controls</div></div>
+<p>Words under it.</p>
+<script>const q = new URLSearchParams(location.search); v.src = `/media/${q.get("file") ?? "words-hum.webm"}`; v.controls = q.has("controls"); v.loop = true;</script>

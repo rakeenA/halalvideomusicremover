@@ -260,6 +260,7 @@ class Session {
 // Used by the tests, which run without a loudspeaker.
 globalThis.tests = {
   get session() { return session; },
+  breakEngine() { engine.broke("broken on purpose"); },
   record() { session.node.port.postMessage({ record: true }); },
   take() { return new Promise((done) => { session.recorded = done; session.node.port.postMessage({ giveRecording: true }); }); },
 };

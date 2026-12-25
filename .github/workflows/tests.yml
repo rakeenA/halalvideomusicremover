@@ -10,10 +10,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - run: npm run build -- --zip
-      - run: npm test
+        with: { node-version: 24 }
+      - run: node tools/build.mjs --zip
+      - run: node --test test/sound.test.mjs
       - uses: actions/upload-artifact@v4
         with: { name: extension, path: dist/*.zip }
   chrome:
@@ -21,9 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - run: npm run build
+        with: { node-version: 24 }
+      - run: node tools/build.mjs
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: node test/browser/make-media.mjs
-      - run: CHROME=$(which google-chrome) npm run test:browser
+      - run: CHROME=$(which google-chrome) node --test test/browser/extension.test.mjs

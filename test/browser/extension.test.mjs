@@ -1,0 +1,177 @@
+// What a viewer meets, in a real Chrome with the real models.
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { beginnings, loud, sleep, stage } from "../helpers/stage.mjs";
+
+let s, page, mode; // `mode` is what this computer can do: "clean", or "quick" when it is slow
+before(async () => { s = await stage(); }, { timeout: 60000 });
+after(() => s?.close());
+
+const HELD = '[data-music-remover="picture"]';
+const held = (page) => page.run(`(() => {
+  const c = document.querySelector('${HELD}'), v = document.querySelector("video");
+  if (!c || !v) return null;
+  const a = c.getBoundingClientRect(), b = v.getBoundingClientRect();
+  return { off: Math.max(...["left", "top", "width", "height"].map((side) => Math.abs(a[side] - b[side]))), width: c.width };
+})()`);
+const begin = async (path, wanted) => {
+  page = await s.show(path);
+  await page.run("window.v?.play()");
+  assert.deepEqual(await s.press(page), { ok: true });
+  return s.playing(wanted);
+};
+const off = async () => {
+  if (await s.status()) await s.press(page);
+  await s.until("off", async () => !(await s.status()));
+};
+
+test("one click: music goes, voices stay, picture and sound together", { timeout: 180000 }, async (t) => {
+  await begin("/pages/video.html");
+  await s.until("a decision", async () => { const now = await s.status(); return now.mode === "clean" || now.reason === "slow"; });
+  mode = (await s.playing()).mode;
+  t.diagnostic(`${mode} mode, delay ${(await s.status()).delay.toFixed(2)} s`);
+  await s.until("the held picture", async () => (await held(page))?.width);
+  await sleep(4500);
+  // White flash and spoken word start together every two seconds.
+  await page.run(`(() => {
+    const c = document.querySelector('${HELD}'), small = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+    window.flashes = [];
+    let was = false;
+    c.addEventListener("held-frame", () => {
+      small.drawImage(c, 0, 0, 1, 1);
+      const white = small.getImageData(0, 0, 1, 1).data[0] > 150;
+      if (white && !was) flashes.push(performance.timeOrigin + performance.now());
+      was = white;
+    });
+  })()`);
+  const heard = await s.listen(12);
+  const flashes = await page.run("flashes"), words = beginnings(heard.out, heard.rate).map((at) => heard.at + at * 1000);
+  const apart = flashes.map((flash) => words.map((word) => word - flash).sort((a, b) => Math.abs(a) - Math.abs(b))[0]).filter((d) => Math.abs(d) < 900).sort((a, b) => a - b);
+  t.diagnostic(`sound after picture, ms: ${apart.map(Math.round).join(" ")}`);
+  assert.ok(apart.length >= 3, `heard ${words.length} words and saw ${flashes.length} flashes`);
+  assert.ok(Math.abs(apart[apart.length >> 1]) < 130, "picture and sound are apart");
+  // Between words only the hum is left to hear.
+  const quietest = (sound) => {
+    const step = heard.rate / 10, all = [];
+    for (let i = heard.rate; i + step < sound.length; i += step) all.push(loud(sound, i, i + step));
+    return all.sort((a, b) => a - b)[all.length >> 2];
+  };
+  t.diagnostic(`between words: ${quietest(heard.in).toFixed(0)} dB before, ${quietest(heard.out).toFixed(0)} dB after`);
+  assert.ok(quietest(heard.out) < quietest(heard.in) - 15);
+  assert.ok((await held(page)).off < 2, "the held picture is not where the video is");
+  const now = await s.status();
+  t.diagnostic(`late: ${now.late.toFixed(2)} of ${now.played.toFixed(0)} s, slices ${JSON.stringify(now.work)}`);
+  assert.ok(now.late < now.played * 0.02, `${now.late} s of ${now.played} s came late`);
+});
+
+test("pausing stands still, and playing goes on without losing anything", { timeout: 60000 }, async () => {
+  await page.run(`window.seen = []; document.querySelector('${HELD}').addEventListener("held-frame", () => seen.push(performance.now())); v.pause()`);
+  await sleep(700);
+  const count = await page.run("seen.length");
+  await sleep(1200);
+  assert.equal(await page.run("seen.length"), count, "the picture kept moving");
+  if (mode === "clean") assert.equal(await (await s.sound()).run("tests.session.context.state"), "suspended");
+  await page.run("v.play()");
+  await s.until("the picture to move again", async () => (await page.run("seen.length")) > count + 5, 6000);
+  assert.equal(await (await s.sound()).run("tests.session.context.state"), "running");
+});
+
+test("jumping drops what was on its way", { timeout: 60000 }, async () => {
+  const before = await s.status();
+  await page.run("v.currentTime = 20");
+  if (mode === "clean") await s.until("a fresh start", async () => (await s.status()).round > before.round, 5000);
+  await s.playing(mode);
+  assert.ok(await held(page));
+});
+
+test("full screen, by the site's player and by the video alone", { timeout: 60000 }, async () => {
+  for (const what of ["document.querySelector('.player')", "v"]) {
+    await page.run(`${what}.requestFullscreen()`);
+    await sleep(1200);
+    const { off } = await held(page);
+    assert.ok(off < 2, `${what}: ${off} px off`);
+    await page.run("document.exitFullscreen()");
+    await sleep(700);
+    assert.ok((await held(page)).off < 2, `after ${what}`);
+  }
+});
+
+test("turning it off gives the page back as it was", { timeout: 30000 }, async () => {
+  await off();
+  assert.equal(await page.run('document.querySelectorAll("[data-music-remover]").length'), 0);
+  assert.equal(await page.run("v.paused"), false);
+});
+
+test("a muted video beside it is left alone", { timeout: 90000 }, async () => {
+  await begin("/pages/two.html", mode);
+  await s.until("one held picture", () => page.run(`document.querySelectorAll('${HELD}').length === 1`));
+  assert.ok(await page.run('v.nextSibling.dataset.musicRemover === "picture"'));
+  await off();
+});
+
+test("short videos in a feed use quick mode", { timeout: 60000 }, async () => {
+  const status = await begin("/shorts/clip.html", "quick");
+  if (mode === "clean") assert.equal(status.reason, "feed");
+  assert.ok(status.delay < 0.2);
+  await off();
+});
+
+test("a player from another site is cleaned in quick mode", { timeout: 60000 }, async () => {
+  page = await s.show("/pages/inside.html");
+  const inner = await s.chrome.attach((target) => target.type === "iframe" && target.url.includes("localhost"));
+  await inner.run("v.play()");
+  await s.press(page);
+  const status = await s.playing("quick");
+  if (mode === "clean") assert.equal(status.reason, "loose");
+  await off();
+});
+
+test("a player in a frame of the same site is held too", { timeout: 60000 }, async () => {
+  page = await s.show("/pages/inside.html?same");
+  await s.until("the frame", () => page.run("f.contentWindow.v?.readyState > 2"));
+  await page.run("f.contentWindow.v.play()");
+  await s.press(page);
+  await s.playing(mode);
+  await s.until("the held picture", () => page.run(`!!f.contentDocument.querySelector('${HELD}')`));
+  await off();
+});
+
+test("a video inside a closed-off part of the page is found", { timeout: 60000 }, async () => {
+  await begin("/pages/hidden.html", mode);
+  await s.until("the held picture", () => page.run('v.nextSibling?.dataset?.musicRemover === "picture"'));
+  await off();
+});
+
+test("moving to another page never lets the music through", { timeout: 90000 }, async (t) => {
+  await begin("/pages/video.html?file=hum.webm", mode);
+  await sleep(3500);
+  const listening = s.listen(9);
+  await sleep(1500);
+  await page.run('location.href = "/pages/two.html"');
+  await s.until("the next page", () => page.run('document.readyState === "complete" && !!window.silent').catch(() => false));
+  await page.run("silent.muted = false; silent.play()");
+  const heard = await listening;
+  t.diagnostic(`in ${loud(heard.in).toFixed(0)} dB, out ${loud(heard.out).toFixed(0)} dB`);
+  assert.ok(loud(heard.out) < loud(heard.in) - 15);
+  assert.equal((await s.status()).state, "on");
+  await off();
+});
+
+test("a locked video is refused, and nothing is heard", { timeout: 60000 }, async () => {
+  await begin("/pages/video.html");
+  await page.run('v.dispatchEvent(new Event("encrypted"))');
+  await s.until("refusal", async () => (await s.status()).state === "locked", 8000);
+  assert.equal(await (await s.sound()).run("tests.session.stream.getAudioTracks()[0].readyState"), "live", "the tab's own sound came back");
+  await off();
+});
+
+test("if the engine breaks, the tab stays silent", { timeout: 60000 }, async () => {
+  await begin("/pages/video.html");
+  await (await s.sound()).run("tests.breakEngine()");
+  await s.until("failure", async () => (await s.status()).state === "failed", 8000);
+  assert.equal(await (await s.sound()).run("tests.session.stream.getAudioTracks()[0].readyState"), "live", "the tab's own sound came back");
+  s.errors.length = 0;
+  await off();
+});
+
+test("nothing went wrong unseen", () => assert.deepEqual(s.errors, []));

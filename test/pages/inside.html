@@ -1,0 +1,3 @@
+<!doctype html><meta charset="utf-8"><title>A player from another site</title>
+<body style="margin:20px;background:#eee"><h1>A blog post</h1><iframe id="f" width="640" height="380" allow="autoplay; fullscreen"></iframe>
+<script>const other = location.origin.replace("127.0.0.1", "localhost"); f.src = `${new URLSearchParams(location.search).has("same") ? location.origin : other}/pages/video.html`;</script>
