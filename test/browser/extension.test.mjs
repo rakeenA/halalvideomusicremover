@@ -95,14 +95,14 @@ test("jumping drops what was on its way", { timeout: 60000 }, async () => {
 });
 
 test("full screen, by the site's player and by the video alone", { timeout: 60000 }, async () => {
+  const inPlace = () => s.until("the picture to lie over the video", async () => (await held(page))?.off < 2, 8000);
   for (const what of ["document.querySelector('.player')", "v"]) {
     await page.run(`${what}.requestFullscreen()`);
-    await sleep(1200);
-    const { off } = await held(page);
-    assert.ok(off < 2, `${what}: ${off} px off`);
+    await s.until("full screen", () => page.run("!!document.fullscreenElement && v.getBoundingClientRect().width > 700"), 8000);
+    await inPlace();
     await page.run("document.exitFullscreen()");
-    await sleep(700);
-    assert.ok((await held(page)).off < 2, `after ${what}`);
+    await s.until("the page again", () => page.run("!document.fullscreenElement && v.getBoundingClientRect().width === 640"), 8000);
+    await inPlace();
   }
 });
 

@@ -12,7 +12,9 @@ def load(p, start=10, seconds=30):
     return np.frombuffer(subprocess.run(["ffmpeg","-v","error","-ss",str(start),"-t",str(seconds),"-i",str(p),"-ac","1","-ar",str(R),"-f","f32le","-"],capture_output=True,check=True).stdout,"<f4").copy()
 def scene(clip, kind):
     """The mixed sound, the voice in it, everything else that isn't music, and the music."""
-    d = root / clip; s, m, x = (load(d / f"{n}.flac") for n in ("speech", "music", "sfx"))
+    d = root / clip; kept = made / f"clip-{clip.replace('/', '-')}.npy"
+    if not kept.exists(): np.save(kept, np.stack([load(d / f"{n}.flac") for n in ("speech", "music", "sfx")]))
+    s, m, x = np.load(kept)
     if kind == "speech": m = m * np.sqrt(energy(s) / energy(m)) * 10 ** (-5 / 20); x = x * 0
     if kind == "music": s = s * 0; x = x * 0
     if kind == "voice": m = m * 0; x = x * 0
