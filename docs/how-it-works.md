@@ -1,0 +1,26 @@
+# How it works
+
+```
+the tab ──sound──▶ worklet ──▶ worker: SCNet, then FastEnhancer ──▶ worklet ──▶ your ears
+        └─picture─▶ frames held on a canvas over the video, for just as long
+```
+
+**Sound.** Clicking the button lets the extension capture that tab's sound (`tabCapture`). From then on Chrome itself no longer plays the tab. Only what the extension plays is heard, which is why every failure ends in silence and not in music. An audio worklet hands the sound to a worker in blocks of 512 samples, and plays each cleaned sample exactly `delay` samples after it came in. A sample that isn't ready is silence.
+
+**The big model** ([voices.js](../extension/sound/voices.js)) is SCNet, made for splitting songs. It needs a stretch of sound, so [slices.js](../extension/sound/slices.js) gives it the newest two seconds every 1 to 1.5 seconds and uses only a slice near the end, with 0.2 seconds after it so the model has heard what comes next. Neighbouring slices are cross-faded.
+
+**The second pass** ([speech.js](../extension/sound/speech.js)) is FastEnhancer, a tiny model for noisy phone calls. It looks at what SCNet kept and says which parts are speech. The rest is turned down by 20 dB at most, so a mistake makes a voice softer but never swallows it.
+
+**When the computer is busy.** Before each slice, the worker checks whether SCNet would finish in time. If not, FastEnhancer alone cleans that slice, without the 20 dB limit. If this keeps happening, the extension moves to quick mode and says so.
+
+**How long the delay is.** At the start, the worker times SCNet on this computer and picks the shortest plan it can keep ([plan.js](../extension/sound/plan.js)). If even the longest won't do, it uses quick mode: FastEnhancer alone, about 0.07 seconds behind.
+
+**Picture.** [hold.js](../extension/page/hold.js) takes each frame as the page shows it, and draws it on a canvas over the video when its sound is due. Frames are drawn and thrown away. They are never read, saved or sent. Pausing stops both clocks. Jumping empties both queues. Memory is capped by making frames smaller, or keeping every second one at 60 frames a second.
+
+**Captions.** The browser's own caption tracks are drawn again at the right moment. For players that draw captions as part of the page, the caption box is copied and replayed late.
+
+**What it learned the hard way**
+- Chrome refuses tab capture from a cross-origin isolated page, but still lets extension pages share memory between threads.
+- Tab sound arrives about 0.1 seconds after its picture, and slips by about 9 ms now and then. The picture is held by 0.1 seconds more to make up for it.
+- SCNet is slower on laptop graphics than on the processor: its recurrent layers alone take 3 seconds per 2-second window on Intel graphics.
+- Windows runs background programs at a fraction of their speed while nobody touches the computer, so any overnight timing has to ask for full speed.

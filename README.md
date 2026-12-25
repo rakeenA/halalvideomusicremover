@@ -1,115 +1,77 @@
-# Halal Video Music Remover
+# Halal Music Remover
 
-**Easily download videos from youtube, instagram, twitter, tiktok (or other platforms) and remove background music using AI.**
+**Watch any video without its music. The voices stay, on almost any website, and nothing leaves your computer.**
 
+Click the button while a video plays. The music goes, the voices carry on, and the picture stays in step with them. No account, no upload, no links to paste.
 
-[<img width="820" height="332" alt="New Project (3)" src="https://github.com/user-attachments/assets/5f521e46-f4ec-46a6-9bba-a1d9453579d5" />](https://www.patreon.com/cw/rakeenalmuslim)
+- **Any site you can open in Chrome.** Not only YouTube: it works on the sound of the tab, whatever the website.
+- **The clearest voices we could measure.** A real voice-separation model runs on your computer, and a second small one tidies up after it. See [the numbers](#how-good-is-it).
+- **It never lets the music slip through.** If something breaks, or your computer can't keep up, the tab goes quiet and tells you. The original sound is never played instead.
+- **Private.** The models are part of the extension. It never contacts a server, and it keeps no recording of what you watch.
 
----
+**Everything that isn't a voice goes too.** Footsteps, rain, crowds and engines are removed or turned well down along with the music. Singing is a voice, so it stays: the extension takes out instruments, it doesn't judge songs.
 
-## 🚀 Features
+## Install
 
-- Download videos from YouTube and _many many_ other platforms
-- Remove background music with Demucs (AI model)
-- Works on Windows—just double-click and run
-- No technical setup required
+It isn't in the Chrome Web Store yet, so it takes a few more clicks. You need Chrome, Edge, Brave or another Chromium browser, version 116 or newer, on a computer.
 
-Supported Platforms:
+1. Download the newest **halal-music-remover** zip from [Releases](https://github.com/rakeenA/halalvideomusicremover/releases) and unzip it somewhere it can stay.
+2. Open `chrome://extensions` and switch on **Developer mode** (top right).
+3. Choose **Load unpacked** and pick the unzipped `halal-music-remover` folder.
+4. Click the puzzle piece next to the address bar, and pin **Halal Music Remover**.
 
-- YouTube
-- Vimeo
-- Dailymotion
-- TikTok
-- Facebook (public videos)
-- Instagram (posts, reels, IGTV)
-- Twitter / X
-- Twitch (VODs, clips)
-- Odysee / LBRY
-- Bilibili
-- Rumble
-- Reddit videos
-- & more
+## Use
 
-essentially, you can quickly & easily remove the music from a video just by entering the link of that video on youtube or any platform supported by yt-dlp. may Allah make it easy for us!
+Open a video and click the button, or press **Alt+Shift+M**. Click again to turn it off.
 
----
+A small sign on the video says what is happening, and lets you choose between two ways of working:
 
-## ⚡ Quick Start (Windows)
+| | Cleanest | Quick |
+| --- | --- | --- |
+| Voices | Clearest | A little less clear |
+| Wait | Picture and sound run 2 to 3½ seconds late, together | Almost none |
+| Used for | Lectures, news, documentaries, films | Shorts and reels, players inside other pages, slow computers |
 
-0. Install Python while **making sure to ADD TO PATH**
+It picks for you, and you can always choose Quick yourself. In Cleanest, every start and every jump takes those few seconds again, and the site's own progress bar runs that far ahead of the picture. Captions are held back with the picture on YouTube and other common players.
 
-<img width="670" height="430" alt="Screenshot 2025-11-02 213757" src="https://github.com/user-attachments/assets/c9233c22-ff9f-4b99-9651-a524cbf60a23" />
+## How good is it?
 
+@@NUMBERS@@
 
-1. [Download the Source Code ZIP from Releases](https://github.com/rakeenA/halalvideomusicremover/releases)
-2. Extract all files to a folder
-3. Double-click `RUN.bat`
-4. Image below:
-<img width="1080" height="1080" alt="New Project (4)" src="https://github.com/user-attachments/assets/fe9ffaa0-f6d3-4709-b7fc-a28b83f03a4e" />
+## What it can't do
 
+- **Locked videos.** Netflix, Disney+ and other sites that lock their videos (DRM) aren't supported. It says so and stays off. We don't work around locks.
+- **Phones.** Chrome on phones has no extensions like this one.
+- **Singing.** It keeps voices, so it keeps singers.
+- **Whispering under loud music**, or several people shouting over it, can lose words.
+- **Two tabs at once.** Starting it in a second tab stops it in the first, and pauses the video there.
 
-**On first run:**  
-- The AI Demucs model (~300MB) will download automatically (only once)
-- Make sure you have an internet connection
+## What it asks for, and why
 
+| Permission | Why |
+| --- | --- |
+| `activeTab` | Work in the tab where you click the button, and only from then on |
+| `tabCapture` | Take over that tab's sound to clean it |
+| `offscreen` | Clean the sound in a hidden page of its own |
+| `scripting` | Hold the picture back and show the small sign |
+| `storage` | Remember whether you prefer Cleanest or Quick |
+| All sites, *only if you allow it* | Hold the picture of a player that sits inside another site's page |
 
----
+## Check it yourself
 
-### 💡 Mac/Linux Users
+You need [Node.js](https://nodejs.org) 22 or newer, FFmpeg for the test videos, and Chrome.
 
-1. Install Python 3.8+ and FFmpeg (`brew install ffmpeg` or `sudo apt install ffmpeg`)
-2. Open terminal, run:
-    ```
-    pip install -r requirements.txt
-    python -m src.main
-    ```
+```
+node tools/build.mjs
+node --test test/sound.test.mjs
+node test/browser/make-media.mjs
+node --test test/browser/extension.test.mjs
+```
 
----
+[How it works](docs/how-it-works.md) explains the design. [spike/](spike/) holds the experiments behind it, and the scripts that made the numbers above.
 
-## 📝 Troubleshooting
+## Credits
 
-- **Demucs or FFmpeg error:**  
-    - Make sure `ffmpeg.exe` and `ffprobe.exe` are in the main project folder
-    - If you see TorchCodec errors, try:
-      ```
-      pip install --force-reinstall -r requirements.txt
-      ```
-- **yt-dlp YouTube download issues:**  
-    - Run:
-      ```
-      pip install --upgrade yt-dlp
-      ```
-    - Sometimes YouTube updates break downloading—yt-dlp fixes this quickly.
+Built with Claude, Anthropic's AI, directed by [Rakeen](https://github.com/rakeenA). It stands on [SCNet](https://github.com/starrytong/SCNet), [FastEnhancer](https://github.com/aask1357/fastenhancer) and [ONNX Runtime](https://onnxruntime.ai); [who made what, and under which licence](THIRD_PARTY.md). The code here is [GPL-3.0](LICENSE).
 
----
-
-## 💡 FAQ
-
-**Q: Can I use this on Mac/Linux?**  
-A: Yes! Install Python and FFmpeg yourself, then run as above. You can contact me for help.
-
-**Q: Why does it say “FFmpeg not found”?**  
-A: Make sure `ffmpeg.exe` and `ffprobe.exe` are present in the project folder OR FFmpeg is in your system PATH.
-
-**Q: Is music 100% removed?**  
-A: AI removes background music, but small artifacts or non-music sounds may remain.
-
----
-
-## 🧑‍💻 About
-
-- Project by [rakeenA](https://github.com/rakeenA)
-- Music remover powered by [demucs](https://github.com/facebookresearch/demucs)
-- Report issues or request features in [GitHub Issues](https://github.com/rakeenA/halalvideomusicremover/issues)
-
----
-
-## ✨ License
-
-Attribution-NonCommercial 4.0 International
-Demucs model and code belong to Facebook Research
-Please don't use my code for profit
-
----
-
-**Enjoy easy, music-free video downloads!**
+An earlier version cleaned video files instead of websites. It is kept on the [`rebuild-v2`](https://github.com/rakeenA/halalvideomusicremover/tree/rebuild-v2) branch.
