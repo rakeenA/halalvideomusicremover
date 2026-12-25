@@ -1,0 +1,147 @@
+// Runs in every frame of a tab being cleaned: finds what plays, holds its picture, and reports.
+globalThis.musicRemover.stop?.();
+globalThis.musicRemover.stop = (() => {
+  const { Hold, Pill } = globalThis.musicRemover;
+  const FEED = /\/(shorts|reels?|clips)(\/|$)|(^|\.)tiktok\.com|(^|\.)snapchat\.com\/spotlight/;
+  const top = window === window.top;
+  const holds = new Map(), starts = [], known = new WeakMap(), listen = new AbortController();
+  let status = { state: "loading" }, port = null, sent = "", over = false, waitUntil = 0, feed = false, roots = [document];
+  const pill = top ? new Pill((message) => port?.postMessage(message)) : null;
+
+  // ---- what plays here ----
+  const everything = () => roots.flatMap((root) => [...root.querySelectorAll("video, audio")]);
+  const large = (video) => { const box = video.getBoundingClientRect(); return box.width >= 160 && box.height >= 90; };
+  const loud = (media) => !media.muted && media.volume > 0;
+  const plays = (media) => (!media.paused && !media.ended && media.readyState > 1) || known.get(media)?.resume;
+  /** Pages built from closed-off parts keep their videos inside them. Look there too, now and then. */
+  function explore() {
+    roots = [document];
+    for (let i = 0; i < roots.length && i < 200; i++) for (const node of roots[i].querySelectorAll("*")) { const inside = node.shadowRoot ?? globalThis.chrome?.dom?.openOrClosedShadowRoot?.(node); if (inside && !node.dataset?.musicRemover) roots.push(inside); }
+    for (const root of roots) if (!known.has(root)) { known.set(root, {}); for (const name of ["play", "playing", "pause", "ended", "volumechange", "loadeddata", "emptied", "encrypted", "seeked", "enterpictureinpicture", "leavepictureinpicture"]) root.addEventListener(name, heard, { capture: true, signal: listen.signal, passive: true }); }
+  }
+  function heard({ type, target }) {
+    if (!(target instanceof HTMLMediaElement)) return;
+    if (!known.has(target)) known.set(target, {});
+    const notes = known.get(target);
+    if (type === "encrypted") notes.locked = true;
+    if (type === "emptied") notes.source = null;
+    if (type === "playing" && target instanceof HTMLVideoElement && large(target) && loud(target)) {
+      const source = target.currentSrc || target;
+      if (notes.source !== source) { notes.source = source; starts.push(performance.now()); }
+    }
+    // Another moment of the video: the sound on its way belongs to the old one.
+    if (type === "seeked" && holds.has(target) && !target.paused) port?.postMessage({ jumped: true });
+    look();
+  }
+
+  function look() {
+    if (over) return;
+    const media = everything(), playing = media.filter((one) => plays(one) && loud(one));
+    const videos = playing.filter((one) => one instanceof HTMLVideoElement && large(one));
+    const now = performance.now();
+    while (starts.length && now - starts[0] > 90000) starts.shift();
+    const short = videos.length > 0 && videos.every((video) => video.duration < 180);
+    feed = FEED.test(location.hostname + location.pathname) || starts.length >= 4 || (feed && short);
+    const locked = videos.some((video) => video.mediaKeys || known.get(video)?.locked);
+    const loose = videos.some((video) => document.pictureInPictureElement === video || !video.requestVideoFrameCallback);
+    keepUp(videos, locked || loose);
+    const facts = {
+      playing: playing.length > 0, media: media.length > 0, held: holds.size > 0, feed, locked, loose,
+      volume: playing.length ? Math.max(...playing.map((one) => one.volume)) : media.some((one) => plays(one)) ? 0 : null,
+    };
+    const text = JSON.stringify(facts);
+    if (text !== sent) port?.postMessage({ facts });
+    sent = text;
+    seat();
+  }
+
+  // ---- the picture ----
+  function keepUp(videos, impossible) {
+    const on = status.state === "on" && status.mode && !impossible;
+    for (const [video, hold] of holds) {
+      if (!on || !video.isConnected || !loud(video) || !large(video) || video.ended) { hold.stop(); holds.delete(video); }
+    }
+    if (!on || document.hidden) return;
+    for (const video of videos) if (!holds.has(video)) holds.set(video, new Hold(video, { delay: status.delay, lag: status.lag, onWait: waits }));
+  }
+  function waits(seconds) {
+    if (seconds < 1) return;
+    waitUntil = performance.now() + seconds * 1000;
+    speak();
+    setTimeout(speak, seconds * 1000 + 30);
+  }
+  function hear(message) {
+    if (message.off) return leave(message);
+    const before = status;
+    status = message.status;
+    // Loading the big model takes a moment. Nobody should miss what is said meanwhile.
+    if (status.state === "preparing" && !status.mode) for (const video of everything()) if (plays(video) && loud(video) && video.duration < 1e6 && !known.get(video)?.resume) { known.set(video, { ...known.get(video), resume: true }); video.pause(); }
+    if (status.round !== before.round) for (const [video, hold] of holds) { hold.stop(); holds.delete(video); }
+    look();
+    if (status.state !== "preparing") for (const video of everything()) { const notes = known.get(video); if (notes?.resume) { notes.resume = false; video.play().catch(() => {}); } }
+    speak();
+  }
+
+  // ---- the sign ----
+  function speak() {
+    if (!pill || over) return;
+    const { state, mode, reason, delay, choice } = status;
+    const embed = reason === "loose" && !everything().some(plays) && [...document.querySelectorAll("iframe")].some((frame) => { const box = frame.getBoundingClientRect(); return box.width >= 280 && box.height >= 150; });
+    const key = state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "clean" ? "clean" : embed ? "embed" : ["feed", "slow", "loose"].includes(reason) ? reason : mode ? "quick" : "loading";
+    pill.say(key, { delay, choice, allow: embed });
+    seat();
+  }
+  function seat() {
+    if (!pill) return;
+    const biggest = everything().filter((one) => one instanceof HTMLVideoElement).map((video) => video.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    pill.sit(biggest?.width > 100 && biggest.bottom > 40 && biggest.top < innerHeight - 40 ? biggest : null);
+  }
+
+  function leave({ by, back }) {
+    if (over) return;
+    over = true;
+    for (const [video, hold] of holds) {
+      hold.stop();
+      // What the viewer has not seen yet, because it was still on its way.
+      if (back && Number.isFinite(video.duration)) video.currentTime = Math.max(0, video.currentTime - back);
+    }
+    // Cleaning moved to another tab: this one's own sound would come back, music and all.
+    if (by === "moved") for (const media of everything()) if (!media.paused) media.pause();
+    finish();
+  }
+  function finish() {
+    over = true;
+    for (const hold of holds.values()) hold.stop();
+    holds.clear();
+    clearInterval(timer);
+    clearInterval(explorer);
+    listen.abort();
+    pill?.remove();
+    port?.disconnect();
+    port = null;
+  }
+
+  explore();
+  const timer = setInterval(look, 700), explorer = setInterval(explore, 4000);
+  for (const name of ["scroll", "resize", "visibilitychange"]) addEventListener(name, look, { capture: true, passive: true, signal: listen.signal });
+  let moved = 0;
+  addEventListener("pointermove", () => { if (performance.now() - moved > 300) { moved = performance.now(); pill?.wake(); } }, { capture: true, passive: true, signal: listen.signal });
+  function connect(tries = 20) {
+    if (over) return;
+    try { port = chrome.runtime.connect({ name: "page" }); } catch { return finish(); } // the extension was updated or removed
+    let heardBack = false;
+    port.onMessage.addListener((message) => {
+      // The sound part may still be opening.
+      if (message.off && !message.by && !heardBack && tries > 0) return void setTimeout(connect, 200, tries - 1);
+      heardBack = true;
+      hear(message);
+    });
+    port.onDisconnect.addListener(() => { if (!over) { if (tries > 0 && !heardBack) setTimeout(connect, 200, tries - 1); else finish(); } });
+    sent = "";
+    look();
+  }
+  pill?.say("loading");
+  connect();
+  globalThis.musicRemover.holds = holds;
+  return finish;
+})();

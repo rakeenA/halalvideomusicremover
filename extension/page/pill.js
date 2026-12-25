@@ -1,0 +1,107 @@
+// The small sign on the page that says what is happening, with the few choices there are.
+(globalThis.musicRemover ??= {}).Pill ??= class Pill {
+  static TEXT = {
+    loading: ["Getting ready…", "The sound comes back in a moment, without the music."],
+    preparing: ["Getting ready…", "Loading the voice model. Only the first time takes this long."],
+    wait: ["Starting…", "The picture waits so it matches the voices."],
+    clean: ["Music removed", "Cleanest voices. Picture and sound run about {delay} seconds late, together."],
+    quick: ["Music removed", "Quick mode: almost no wait, voices a little less clear."],
+    feed: ["Music removed", "Quick mode, because short videos follow one another here."],
+    slow: ["Music removed", "Quick mode, because this computer is too busy or too slow for the cleanest voices."],
+    loose: ["Music removed", "Quick mode, because this video's picture can't be held back."],
+    embed: ["Music removed", "This video sits inside another site's player. Allow it once to get the cleanest voices here."],
+    failed: ["Sound is off", "Something went wrong, so this tab stays silent. No music gets through."],
+    locked: ["Not possible here", "This site locks its videos, and we don't work around that. Turn off to get its own sound back."],
+  };
+  constructor(act) {
+    this.host = document.createElement("div");
+    this.host.dataset.musicRemover = "sign";
+    this.host.popover = "manual"; // above everything, in full screen too
+    this.host.style.cssText = "all:initial;position:fixed;inset:auto;margin:0;border:0;padding:0;background:none;overflow:visible;z-index:2147483647";
+    const root = (this.root = this.host.attachShadow({ mode: "closed" }));
+    root.innerHTML = `<style>
+      :host { color-scheme: dark }
+      .pill { font: 500 13px/1.4 system-ui, "Segoe UI", sans-serif; color: #f3f7f4; background: #14201acc; backdrop-filter: blur(14px) saturate(1.3); border-radius: 18px; box-shadow: 0 1px 2px #0004, 0 6px 20px #0005; width: max-content; max-width: 290px; opacity: 1; transition: opacity .25s }
+      .pill.rest { opacity: 0; pointer-events: none }
+      .top { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #58c98c; flex: none }
+      .busy .dot { background: none; border: 2px solid #ffffff40; border-top-color: #fff; box-sizing: border-box; width: 12px; height: 12px; animation: turn .8s linear infinite }
+      .bad .dot { background: #f0a27c }
+      @keyframes turn { to { rotate: 1turn } }
+      @media (prefers-reduced-motion: reduce) { .busy .dot { animation-duration: 3s } .pill { transition: none } }
+      .name { margin-right: 6px }
+      button { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; border-radius: 12px; padding: 4px 11px; background: #ffffff1f }
+      button:hover { background: #ffffff33 } button:active { background: #ffffff26 }
+      button:focus-visible { outline: 2px solid #9be0bd; outline-offset: 1px }
+      .more { padding: 0 12px 11px; display: none } .open .more { display: block }
+      .note { margin: 0 0 9px; color: #d3ddd7; font-weight: 400; text-wrap: pretty }
+      .row { display: flex; gap: 6px; flex-wrap: wrap } .row[hidden], button[hidden] { display: none }
+      [aria-pressed=true] { background: #e9f5ee; color: #14201a }
+    </style>
+    <div class="pill" role="status"><div class="top"><span class="dot"></span><span class="name"></span><button class="info" aria-expanded="false">More</button><button class="off">Turn off</button></div>
+      <div class="more"><p class="note"></p><div class="row modes"><button data-choice="auto">Cleanest</button><button data-choice="quick">Quick</button></div>
+      <div class="row acts"><button class="allow">Allow</button><button class="retry">Try again</button></div></div></div>`;
+    this.$ = (name) => root.querySelector(name);
+    this.pill = this.$(".pill");
+    this.$(".off").onclick = () => act({ stop: true });
+    this.$(".retry").onclick = () => act({ retry: true });
+    this.$(".allow").onclick = () => act({ allow: true });
+    this.$(".info").onclick = () => this.open(!this.pill.classList.contains("open"));
+    for (const button of root.querySelectorAll("[data-choice]")) button.onclick = () => act({ choice: button.dataset.choice });
+    // Clicks here are not meant for the player underneath.
+    for (const name of ["click", "dblclick", "pointerdown", "mousedown", "keydown", "keyup"]) this.host.addEventListener(name, (event) => event.stopPropagation());
+    this.host.addEventListener("pointerenter", () => this.wake(1e9));
+    this.host.addEventListener("pointerleave", () => this.wake(2500));
+    this.back = () => this.raise();
+    document.addEventListener("fullscreenchange", this.back);
+    this.raise();
+  }
+  /** Popovers opened later cover earlier ones, so come back on top. */
+  raise() {
+    if (!this.host.isConnected) (document.body ?? document.documentElement).append(this.host);
+    try {
+      if (this.host.matches(":popover-open")) this.host.hidePopover();
+      this.host.showPopover();
+    } catch {}
+  }
+  open(on) {
+    this.pill.classList.toggle("open", on);
+    this.$(".info").setAttribute("aria-expanded", on);
+    this.$(".info").textContent = on ? "Less" : "More";
+  }
+  say(key, { delay = 0, choice = "auto", allow = false } = {}) {
+    const bad = key === "failed" || key === "locked", busy = ["loading", "preparing", "wait"].includes(key);
+    const [name, note] = Pill.TEXT[key];
+    this.$(".name").textContent = name;
+    this.$(".note").textContent = note.replace("{delay}", Math.round(delay));
+    this.pill.classList.toggle("bad", bad);
+    this.pill.classList.toggle("busy", busy);
+    this.$(".modes").hidden = bad || busy;
+    this.$(".retry").hidden = key !== "failed";
+    this.$(".allow").hidden = !allow;
+    this.$(".acts").hidden = !allow && key !== "failed";
+    this.$(".info").hidden = bad;
+    if (bad) this.pill.classList.add("open");
+    for (const button of this.root.querySelectorAll("[data-choice]")) button.setAttribute("aria-pressed", (button.dataset.choice === "quick") === (choice === "quick"));
+    this.steady = bad || busy;
+    if (key !== this.key) this.wake(4000);
+    this.key = key;
+  }
+  /** Show, then get out of the way. */
+  wake(time = 2500) {
+    this.pill.classList.remove("rest");
+    clearTimeout(this.timer);
+    if (!this.steady && time < 1e6) this.timer = setTimeout(() => { this.open(false); this.pill.classList.add("rest"); }, time);
+  }
+  /** Sit in the top left corner of the video. */
+  sit(box) {
+    const left = Math.max(12, Math.min(innerWidth - 220, (box?.left ?? 0) + 12)), top = Math.max(12, Math.min(innerHeight - 60, (box?.top ?? 0) + 12));
+    this.host.style.left = `${left}px`;
+    this.host.style.top = `${top}px`;
+  }
+  remove() {
+    clearTimeout(this.timer);
+    document.removeEventListener("fullscreenchange", this.back);
+    this.host.remove();
+  }
+};

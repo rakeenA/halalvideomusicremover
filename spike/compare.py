@@ -52,28 +52,52 @@ def live(separate, W, mix, hop, ahead, fade=.1):
         p = separate(pad[end:end+W])[W-A-H-X:W-A] * w; k = min(len(p), len(out)-at); out[at:at+k] += p[:k]; end += H
     return out[:len(mix)]
 def fast(mix, size):
-    f, t = made / "in.f32", made / "out.f32"; resample_poly(mix, 160, 147).astype("<f4").tofile(f)
+    f, t = made / "in.f32", made / "out.f32"; size, full = size.rstrip("+"), size.endswith("+"); resample_poly(mix, 160, 147).astype("<f4").tofile(f)
     subprocess.run(["node", str(here / "fast_enhancer.mjs"), str(root / f"live/fast/fastenhancer_{size}.wasm"), str(f), str(t)], check=True, capture_output=True)
+    if full: subprocess.run(["node", str(here / "rnnoise.mjs"), str(t), str(t)], check=True, capture_output=True)
     y = resample_poly(np.fromfile(t, "<f4"), 147, 160).astype("f"); return np.pad(y, (0, max(0, len(mix)-len(y))))[:len(mix)]
+def enhance(mix, size):
+    """FastEnhancer from its authors' own files, one hop after another as it would run live."""
+    key = "fe" + size
+    if key not in sessions:
+        o = ort.SessionOptions(); o.intra_op_num_threads = 1; sessions[key] = ort.InferenceSession(str(root / f"live/fast/fastenhancer_{size}.onnx"), o, providers=["CPUExecutionProvider"])
+    s = sessions[key]; hop = s.get_inputs()[0].shape[1]; feed = {i.name: np.zeros(i.shape, "f") for i in s.get_inputs()[1:]}; late = 1024 - hop
+    x = resample_poly(mix, 160, 147).astype("f"); x = np.pad(x, (0, late + hop - (len(x) + late) % hop)); out = []; began = time.time()
+    for at in range(0, len(x), hop):
+        got = s.run(None, {"wav_in": x[None, at:at+hop], **feed}); out.append(got[0][0]); feed = {k: v for k, v in zip(feed, got[1:])}
+    enhance.speed = (time.time() - began) / (len(x) / 48000)
+    y = resample_poly(np.concatenate(out)[late:], 147, 160).astype("f"); return np.pad(y, (0, max(0, len(mix) - len(y))))[:len(mix)]
+def turn_down(before, after, most):
+    """Take over only what the second model turns down, and never by more than `most` dB."""
+    from scipy.signal import stft as S, istft as I
+    f = dict(fs=R, nperseg=2048, noverlap=1536); B, A = S(before, **f)[2], S(after, **f)[2]
+    return I(B * np.clip(np.abs(A) / (np.abs(B) + 1e-9), 10 ** (-most / 20), 1), **f)[1][:len(before)].astype("f")
 def line_up(y, x, most=4096):
     """Remove a constant delay, so a model isn't marked down for being a few milliseconds late."""
     n = 1 << (len(x)*2).bit_length(); c = np.fft.irfft(np.fft.rfft(y, n) * np.conj(np.fft.rfft(x, n)), n); k = int(np.argmax(c[:most])); return np.pad(y[k:], (0, k)), k
-def method(name, mix):
+def method(name, mix, saved=None):
+    if name == "nomusic": return fast(mix, "s+")
+    if name.startswith("fe-"): return enhance(mix, name[3:])
+    if ">" in name:
+        first, size, most = name.split(">"); y = np.load(saved(first)); return turn_down(y, enhance(y, size), float(most))
     if name == "untouched": return mix
     if name.startswith("fast"): return fast(mix, name[-1])
     model, hop, ahead = name.split("/"); run, W = spleeter() if model == "spleeter" else scnet(model.split("-")[1]); return live(run, W, mix, float(hop), float(ahead))
 if __name__ == "__main__":
     import full_speed; full_speed.full()
-    log = here / "results/compare.jsonl"
+    log = here / "results/scores.jsonl"; rows = {}
+    if log.exists(): rows = {(r["method"], r["scene"], r["clip"]): r for r in map(json.loads, log.open())}
+    kinds = (sys.argv[3] if len(sys.argv) > 3 else "speech,film,voice,music").split(","); stop = time.time() + float(sys.argv[4] if len(sys.argv) > 4 else 480)
     for name in sys.argv[1].split(","):
-        for kind in (sys.argv[3] if len(sys.argv) > 3 else "speech,film,music").split(","):
-            rows = []
+        for kind in kinds:
             for clip in sys.argv[2].split(","):
-                mix, s, x, m = scene(clip, kind); t = time.time(); y = method(name, mix); took = time.time() - t
-                np.save(made / f"{kind}-{clip.replace('/', '-')}-{name.replace('/', '_')}.npy", y)
+                if (name, kind, clip) in rows: continue
+                if time.time() > stop: sys.exit(75)  # someone else's turn; run again to carry on
+                place = lambda n: made / f"{kind}-{clip.replace('/', '-')}-{n.replace('/', '_').replace('>', '~')}.npy"
+                mix, s, x, m = scene(clip, kind); t = time.time()
+                y = np.load(place(name)) if place(name).exists() else method(name, mix, place); took = time.time() - t; np.save(place(name), y)
                 if kind == "music": row = dict(left=db(energy(y) / energy(m)))
                 else:
                     y, late = line_up(y, s if name != "untouched" else mix); others = [s] if kind == "speech" else [s, x]
                     row = dict(**({} if kind == "voice" else dict(left=music_left(y, others, m))), accuracy=si_sdr(y, s), clarity=float(stoi(s, y, R, extended=True)), late=late)
-                rows.append(row); log.open("a").write(json.dumps(dict(method=name, scene=kind, clip=clip, took=round(took, 1), **row)) + "\n")
-            print(f"{name:18} {kind:7}", *(f"{k} median {np.median([r[k] for r in rows]):.2f} worst {(max if k in ('left','late') else min)(r[k] for r in rows):.2f} |" for k in rows[0]), f"took {took:.0f}s", flush=True)
+                row = dict(method=name, scene=kind, clip=clip, took=round(took, 1), **row); log.open("a").write(json.dumps(row) + "\n")

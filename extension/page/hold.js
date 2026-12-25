@@ -1,0 +1,189 @@
+// Shows a video a little late, so its picture matches the cleaned sound.
+// Frames are only drawn on screen. They are never read, stored in a file or sent anywhere.
+(globalThis.musicRemover ??= {}).Hold ??= class Hold {
+  /** @param video the element  @param delay seconds to hold back  @param lag seconds Chrome's sound arrives late */
+  constructor(video, { delay, lag, onWait }) {
+    Object.assign(this, { video, onWait, lag });
+    this.queue = [];
+    this.stats = { shown: 0, dropped: 0, failed: 0 };
+    this.taken = new Stopwatch(); // runs while the page plays
+    this.played = new Stopwatch(); // the same, as heard: `lag` later
+    this.canvas = document.createElement("canvas");
+    this.canvas.dataset.musicRemover = "picture";
+    this.pen = this.canvas.getContext("2d", { alpha: false });
+    this.captions = new musicRemover.Captions(video, this.canvas);
+    this.listen = new AbortController();
+    const on = (target, names, act) => names.split(" ").forEach((name) => target.addEventListener(name, act, { signal: this.listen.signal, passive: true }));
+    on(video, "pause", () => this.run(false));
+    on(video, "play", () => this.run(true));
+    on(video, "seeking emptied", () => this.flush());
+    on(document, "fullscreenchange", () => this.place(true));
+    on(document, "visibilitychange", () => document.hidden || this.flush());
+    on(video, "pointermove", () => this.reveal());
+    this.watcher = new ResizeObserver(() => this.place(true));
+    this.watcher.observe(video);
+    this.setDelay(delay);
+    if (video.paused) this.run(false);
+    this.place(true);
+    this.draw(video);
+    this.flush();
+    video.requestVideoFrameCallback((now, frame) => this.take(now, frame));
+    requestAnimationFrame(() => this.show());
+  }
+  setDelay(delay) {
+    this.hold = (delay + this.lag) * 1000;
+    // Keep a few seconds of frames affordable, on small computers above all.
+    this.budget = ((navigator.deviceMemory ?? 8) <= 4 ? 180e6 : 380e6) / 4 / Math.max(0.5, delay + this.lag);
+  }
+  run(playing) {
+    clearTimeout(this.timer);
+    this.taken.run(playing);
+    this.timer = setTimeout(() => this.played.run(playing), this.lag * 1000);
+  }
+  /** The viewer jumped: what was on its way no longer matters. */
+  flush() {
+    for (const slot of this.queue) slot.close();
+    this.queue = [];
+    this.fresh = true;
+    if (!this.video.paused) this.onWait?.(this.hold / 1000);
+  }
+
+  take(now, frame) {
+    if (this.stopped) return;
+    this.video.requestVideoFrameCallback((now, frame) => this.take(now, frame));
+    if (this.video.paused || this.video.seeking) return this.draw(this.video, frame.mediaTime); // looking around while paused
+    if (this.fresh) {
+      this.fresh = false;
+      this.draw(this.video, frame.mediaTime); // where we are, while the sound catches up
+    }
+    const gap = (now - (this.lastTake ?? 0)) / 1000;
+    this.lastTake = now;
+    if (gap < 0.2) this.rate = (this.rate ?? 1 / gap) * 0.95 + (1 / gap) * 0.05;
+    const shown = this.box?.width ? (this.box.width * devicePixelRatio) / frame.width : 1;
+    const wanted = frame.width * frame.height * Math.min(1, shown) ** 2;
+    let perSecond = this.rate ?? 30;
+    // At 60 frames a second, a sharp picture at 30 is worth more than a blurred one at 60.
+    if (perSecond > 45 && wanted * perSecond > this.budget * 1.5) {
+      perSecond /= 2;
+      if ((this.odd = !this.odd)) return;
+    }
+    const scale = Math.min(1, shown, Math.sqrt(this.budget / perSecond / (frame.width * frame.height)));
+    const slot = new Slot(this.taken.read() + frame.expectedDisplayTime - performance.now() + this.hold, frame.mediaTime);
+    this.queue.push(slot);
+    createImageBitmap(this.video, scale < 0.98 ? { resizeWidth: Math.max(2, Math.round(frame.width * scale)), resizeHeight: Math.max(2, Math.round(frame.height * scale)), resizeQuality: "medium" } : undefined)
+      .then((picture) => (slot.closed ? picture.close() : (slot.picture = picture)), () => this.stats.failed++);
+  }
+  show() {
+    if (this.stopped) return;
+    requestAnimationFrame(() => this.show());
+    const now = this.played.read() + 8;
+    let next;
+    while (this.queue.length && this.queue[0].due <= now) {
+      if (next) {
+        next.close();
+        this.stats.dropped++;
+      }
+      next = this.queue.shift();
+    }
+    if (next?.picture) {
+      this.draw(next.picture, next.media);
+      this.stats.shown++;
+      this.stats.last = { media: next.media, at: performance.now() };
+      this.canvas.dispatchEvent(new Event("held-frame"));
+    }
+    next?.close();
+    if ((this.ticks = (this.ticks ?? 0) + 1) % 12 === 0) this.place();
+  }
+  draw(picture, media = this.video.currentTime) {
+    const width = picture.videoWidth ?? picture.width, height = picture.videoHeight ?? picture.height;
+    if (!width) return;
+    // One size for the whole video; the page's own layout decides how large it looks.
+    if (this.canvas.width !== width || this.canvas.height !== height) Object.assign(this.canvas, { width, height });
+    try {
+      this.pen.drawImage(picture, 0, 0);
+    } catch {
+      this.stats.failed++;
+    }
+    this.captions.at(media);
+  }
+
+  /** Lie exactly over the video, whatever the page does with it. */
+  place(sure) {
+    const { video, canvas } = this;
+    if (!video.isConnected) return;
+    if (video.nextSibling !== canvas) video.after(canvas);
+    const alone = document.fullscreenElement === video || video.getRootNode().fullscreenElement === video;
+    if (alone !== this.alone) {
+      this.alone = alone;
+      if (alone) {
+        canvas.popover = "manual"; // the only way to be seen above a video that fills the screen by itself
+        canvas.showPopover();
+      } else if (canvas.popover) {
+        canvas.hidePopover();
+        canvas.popover = null;
+      }
+      sure = true;
+    }
+    const box = (this.box = video.getBoundingClientRect());
+    if (!sure) {
+      const mine = canvas.getBoundingClientRect();
+      if (["left", "top", "width", "height"].every((side) => Math.abs(mine[side] - box[side]) < 1)) return;
+    }
+    const look = getComputedStyle(video);
+    const set = (style) => { for (const [name, value] of Object.entries(style)) canvas.style.setProperty(name, value, "important"); };
+    set({
+      display: "block", "pointer-events": "none", margin: "0", padding: "0", border: "0", "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0",
+      "object-fit": look.objectFit === "fill" ? "contain" : look.objectFit, "object-position": look.objectPosition, "border-radius": look.borderRadius,
+      transition: "none", animation: "none", visibility: "visible", opacity: look.opacity, filter: look.filter, background: "#000",
+    });
+    if (alone) return set({ position: "fixed", inset: "0", width: "100vw", height: "100vh", transform: "none", "z-index": "auto" });
+    set({
+      position: "absolute", inset: "auto", left: `${video.offsetLeft}px`, top: `${video.offsetTop}px`, width: `${video.offsetWidth}px`, height: `${video.offsetHeight}px`,
+      transform: look.transform, "transform-origin": look.transformOrigin, "z-index": look.zIndex,
+    });
+    // Some pages place things in ways the numbers above don't tell. Look, and correct.
+    const got = canvas.getBoundingClientRect();
+    if (look.transform === "none" && (Math.abs(got.left - box.left) > 1 || Math.abs(got.top - box.top) > 1)) {
+      set({ left: `${video.offsetLeft + box.left - got.left}px`, top: `${video.offsetTop + box.top - got.top}px` });
+    }
+  }
+  /** The browser's own controls are part of the video, so uncover them while they are wanted. */
+  reveal() {
+    if (!this.video.controls) return;
+    this.canvas.style.setProperty("clip-path", "inset(0 0 72px 0)");
+    clearTimeout(this.cover);
+    this.cover = setTimeout(() => this.canvas.style.removeProperty("clip-path"), 2600);
+  }
+  stop() {
+    this.stopped = true;
+    this.listen.abort();
+    this.watcher.disconnect();
+    clearTimeout(this.timer);
+    clearTimeout(this.cover);
+    for (const slot of this.queue) slot.close();
+    this.captions.stop();
+    this.canvas.remove();
+  }
+};
+
+class Slot {
+  constructor(due, media) {
+    Object.assign(this, { due, media });
+  }
+  close() {
+    this.closed = true;
+    this.picture?.close();
+  }
+}
+class Stopwatch {
+  total = 0;
+  since = performance.now();
+  run(on) {
+    if (on === (this.since !== null)) return;
+    this.total = this.read();
+    this.since = on ? performance.now() : null;
+  }
+  read() {
+    return this.total + (this.since === null ? 0 : performance.now() - this.since);
+  }
+}
