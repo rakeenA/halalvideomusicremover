@@ -32,5 +32,9 @@ Graphics do not help: the LSTMs alone take 3.0 s on Intel graphics (0.74 s on th
 | NoMusic 3.1.1 | -22.7 (-16.3) | 7.4 (1.6) | 0.82 (0.63) | -26.9 (-17.3) | 0.53 (0.20) | -20.3 (-15.5) |
 | Cleanest | -26.8 (-20.1) | 18.1 (7.9) | 0.92 (0.83) | -27.5 (-20.6) | 0.66 (0.43) | -35.2 (-16.2) |
 | Quick | -21.1 (-16.0) | 13.4 (4.9) | 0.84 (0.69) | not scored | not scored | not scored |
+| Quick, light model | -17.4 (-12.0) | 11.4 (5.0) | 0.75 (0.63) | not scored | not scored | not scored |
+
+One clip recorded live in quick mode matched the same engine run on the captured sound to 37 dB, so what is heard live is what was scored.
+The early timings (0.8 s a window, 29 dB match) and the YouTube run without the extension were read off the screen; no log was kept.
 
 Files fetched for this, each from its maker's own page: `rnnoise.wasm` (112 KB, BSD) and `fastenhancer_s/t.wasm` (1.2 MB) from NoMusic's repository, for comparison only; `fastenhancer_t/b/s/m/l.onnx` (8 MB in all, MIT code, see THIRD_PARTY.md for the weights) from FastEnhancer's release `onnx-48khz-v1`. Only T and S are used.

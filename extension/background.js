@@ -5,9 +5,9 @@ const FACE = {
   loading: ["…", "#5b6b63", "Getting ready"],
   preparing: ["…", "#5b6b63", "Getting ready"],
   on: ["ON", "#1c7a4f", "Music is being removed. Click to stop."],
-  failed: ["!", "#a3401f", "Something went wrong, so this tab is silent. Click to turn off."],
+  failed: ["!", "#a3401f", "Cleaning failed, so this tab is silent. Click to turn off (its music comes back)."],
   muted: ["!", "#a3401f", "Muted, so its music doesn't come back. Click to clean this tab again."],
-  locked: ["!", "#a3401f", "This site locks its video, so it cannot be cleaned. Click to turn off."],
+  locked: ["!", "#a3401f", "Locked video: it can't be cleaned, so this tab is silent. Click to turn off (its music comes back)."],
 };
 const REST = "Take the music out of this tab";
 
@@ -73,7 +73,7 @@ async function begin(tab) {
     if (mine.cancelled) return await sound({ do: "stop" });
     if (held) await standStill(tab.id, false);
   } catch (error) {
-    console.error(error);
+    if (!mine.cancelled) console.error(error);
     const status = (await hasSound()) ? await sound({ do: "status" }).catch(() => null) : null;
     if (status?.tabId === tab.id) await sound({ do: "stop" }).catch(() => {});
     if (!mine.cancelled) await sorry(tab, error);
@@ -104,7 +104,7 @@ async function addToPage(tabId) {
 /** Chrome does not let any extension into some pages. Say so where the viewer is looking. */
 async function sorry(tab, error) {
   await face(tab.id, "failed");
-  await chrome.action.setTitle({ tabId: tab.id, title: "This page can't be cleaned" }).catch(() => {});
+  await chrome.action.setTitle({ tabId: tab.id, title: "This page wasn't cleaned, so its music can still be heard. Click to try again." }).catch(() => {});
   const own = /^(chrome|edge|brave|about|devtools|chrome-extension|view-source):|^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)/.test(tab.url ?? "");
   const page = `pages/sorry.html?why=${own ? "browser" : "other"}&detail=${encodeURIComponent(String(error?.message ?? error).slice(0, 200))}`;
   await chrome.windows.create({ url: chrome.runtime.getURL(page), type: "popup", width: 460, height: 340 }).catch(() => {});
@@ -130,7 +130,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     }
     else mute(tabId, by);
   }
-  if (allow) chrome.windows.create({ url: chrome.runtime.getURL(`pages/allow.html?tab=${tabId}`), type: "popup", width: 460, height: 420 });
+  if (allow) chrome.windows.create({ url: chrome.runtime.getURL(`pages/allow.html?tab=${tabId}&sites=${encodeURIComponent(allow.join(" "))}`), type: "popup", width: 460, height: 420 });
   if (message.faster) chrome.tabs.get(tabId).then((tab) => chrome.windows.create({ url: chrome.runtime.getURL(`pages/faster.html?tab=${tabId}&site=${encodeURIComponent(new URL(tab.url).origin)}`), type: "popup", width: 460, height: 420 }));
   if (message.tapSite) addSite(message.tapSite).then(() => chrome.tabs.reload(tabId));
   if (message.allowed) addToPage(tabId);

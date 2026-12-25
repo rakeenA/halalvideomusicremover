@@ -2,7 +2,7 @@
 (globalThis.musicRemover ??= {}).Pill ??= class Pill {
   static TEXT = {
     loading: ["Getting ready…", "The sound comes back in a moment, without the music."],
-    preparing: ["Getting ready…", "Loading the voice model. Only the first time takes this long."],
+    preparing: ["Getting ready…", "Loading the voice model. No music gets through while you wait."],
     wait: ["Starting…", "The picture waits so it matches the voices."],
     clean: ["Music removed", "Cleanest voices. Picture and sound run about {delay} seconds late, together."],
     early: ["Music removed", "Cleanest voices, with no wait: this page loads its sound ahead of time."],
@@ -11,8 +11,8 @@
     slow: ["Music removed", "Quick mode, because this computer is too busy or too slow for the cleanest voices."],
     loose: ["Music removed", "Quick mode, because this video's picture can't be held back."],
     embed: ["Music removed", "This video sits inside another site's player. Allow it once to get the cleanest voices here."],
-    failed: ["Sound is off", "Something went wrong, so this tab stays silent. No music gets through."],
-    locked: ["Not possible here", "This site locks its videos, and we don't work around that. Turn off to get its own sound back."],
+    failed: ["Sound is off", "Something went wrong, so this tab is silent and no music gets through. Try again, or turn off to get the page's own sound back, music included."],
+    locked: ["Not possible here", "This site locks its video, so it can't be cleaned. The tab is silent now. Turn off to hear it as usual, music included."],
   };
   static LOOK = `
       :host { color-scheme: dark }

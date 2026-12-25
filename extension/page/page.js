@@ -6,7 +6,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   const top = window === window.top;
   const holds = new Map(), starts = [], known = new WeakMap(), listen = new AbortController();
   let status = { state: "loading" }, port = null, sent = "", over = false, waitUntil = 0, feed = false, blipped = false, roots = [document];
-  const pill = top ? new Pill((message) => port?.postMessage(message)) : null;
+  const pill = top ? new Pill((message) => port?.postMessage(message.allow ? { allow: embeds().sites } : message)) : null;
 
   const ahead = new Ahead((message) => port?.postMessage(message));
 
@@ -58,7 +58,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     const short = videos.length > 0 && videos.every((video) => video.duration < 180);
     feed = FEED.test(location.hostname + location.pathname) || starts.length >= 4 || (feed && short);
     const locked = videos.some((video) => video.mediaKeys || known.get(video)?.locked);
-    const loose = videos.some((video) => document.pictureInPictureElement === video || !video.requestVideoFrameCallback);
+    const loose = videos.some((video) => (video.getRootNode().pictureInPictureElement ?? document.pictureInPictureElement) === video || !video.requestVideoFrameCallback);
     const main = videos.reduce((best, video) => (!best || large(video) > large(best) ? video : best), null) ?? (ahead.video?.isConnected ? ahead.video : null);
     const early = !!main && videos.length <= 1 && !locked && ahead.suits(main);
     ahead.follow(early ? main : null);
@@ -142,11 +142,18 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     }
   }
 
+  /** Big players from other sites in this page, and which sites those are. */
+  function embeds() {
+    const frames = [...document.querySelectorAll("iframe")].filter((frame) => { const box = frame.getBoundingClientRect(); return box.width >= 280 && box.height >= 150; });
+    const sites = frames.map((frame) => { try { return new URL(frame.src).origin; } catch { return "null"; } }).filter((site) => /^https?:/.test(site) && site !== location.origin);
+    return { any: frames.length > 0, sites: [...new Set(sites)] };
+  }
+
   // ---- the sign ----
   function speak() {
     if (!pill || over) return;
     const { state, mode, reason, delay, choice } = status;
-    const embed = reason === "loose" && !everything().some(plays) && [...document.querySelectorAll("iframe")].some((frame) => { const box = frame.getBoundingClientRect(); return box.width >= 280 && box.height >= 150; });
+    const embed = reason === "loose" && !everything().some(plays) && embeds().sites.length > 0;
     const key = state === "preparing" && !status.settling && mode === "quick" && everything().some(plays) ? "quick" : state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "early" ? "early" : mode === "clean" ? "clean" : embed ? "embed" : ["feed", "slow", "loose"].includes(reason) ? reason : mode ? "quick" : "loading";
     pill.say(key, { delay, choice, allow: embed, faster: key === "clean" && !ahead.here });
     seat();
@@ -167,7 +174,8 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
       if (back && Number.isFinite(video.duration)) video.currentTime = Math.max(0, video.currentTime - back);
     }
     // Cleaning moved to another tab: this one's own sound would come back, music and all.
-    if (by !== "you" && by !== "again") quiet();
+    // (A start that failed never took the sound, so then there is nothing to protect from.)
+    if (["moved", "closed", "lost"].includes(by)) quiet();
     finish();
   }
   /** Not turned off by the viewer: the page's own sound comes back, music and all, so nothing may play. */

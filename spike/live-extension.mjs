@@ -17,7 +17,7 @@ try {
   const heard = await listening, now = await s.status();
   mkdirSync("spike/results/live", { recursive: true });
   for (const side of ["in", "out"]) writeFileSync(`spike/results/live/${clip}-${tag}-${side}.f32`, Buffer.from(heard[side].buffer));
-  const facts = { clip, tag, mode: middle.mode, delay: middle.delay, lateSeconds: +(now.late).toFixed(2), work: now.work, speed: now.speed, reason: middle.reason };
+  const facts = { clip, tag, mode: middle.mode, delay: middle.delay, lateSeconds: +(now.late).toFixed(2), work: now.work, speed: now.speed, reason: middle.reason, light: middle.light };
   writeFileSync(`spike/results/live/${clip}-${tag}.json`, JSON.stringify(facts));
   console.log(JSON.stringify(facts), s.errors.join("; "));
 } finally { await s.close(); }

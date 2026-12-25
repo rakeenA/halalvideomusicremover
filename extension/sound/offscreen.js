@@ -55,6 +55,7 @@ class Engine {
   constructor() {
     this.small = this.hire("engine.js", (data) => {
       if (data.ready) this.isReady(data.hop);
+      if (data.ready) this.light = data.light;
       if (data.progress) session?.progress(data.progress);
       if (data.earlyReady) session?.feedAgain();
     });
@@ -180,7 +181,7 @@ class Session {
       }
       if (message.stop) this.stop("you");
       if (message.retry) this.again();
-      if (message.allow) this.tell("background", { allow: true });
+      if (message.allow) this.tell("background", { allow: message.allow });
       if (message.faster) this.tell("background", { faster: true });
     });
     this.update();
@@ -338,7 +339,7 @@ class Session {
   // ---- telling people ----
   status() {
     const { state, mode, choice, reason, preparing, tabId, why, resting } = this;
-    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1 && !this.facts.early, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: this.lag ?? CAPTURE_LAG + (this.context?.outputLatency ?? 0), measured: !!this.lag, late: this.counts.late / RATE, played: this.counts.played / RATE, early: (this.counts.early ?? 0) / RATE, work: this.work, speed: engine?.speed };
+    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1 && !this.facts.early, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: this.lag ?? CAPTURE_LAG + (this.context?.outputLatency ?? 0), measured: !!this.lag, late: this.counts.late / RATE, played: this.counts.played / RATE, early: (this.counts.early ?? 0) / RATE, work: this.work, speed: engine?.speed, light: !!engine?.light };
   }
   update() {
     const status = this.status();

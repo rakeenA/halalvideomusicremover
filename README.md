@@ -7,7 +7,7 @@ Click the button while a video plays. The music goes, the voices carry on, and t
 - **Any site you can open in Chrome.** Not only YouTube: it works on the sound of the tab, whatever the website.
 - **Clear voices.** A real voice-separation model runs on your computer, and a second small one tidies up after it. See [the numbers](#how-good-is-it).
 - **When something goes wrong, it goes quiet.** If the engine breaks or your computer can't keep up, you hear silence, not the original. If cleaning ends without you asking for it, the tab is paused and muted.
-- **Private.** The models are part of the extension. It never contacts a server, and nothing you watch is saved or sent.
+- **Private.** The models are part of the extension. It never contacts a server, and nothing you watch is saved or sent. It only remembers your settings: Automatic or Always quick, and the sites where you chose "No wait".
 
 **Everything that isn't a voice goes too.** Footsteps, rain, crowds and engines are removed or turned well down along with the music. Singing is a voice, so it stays: the extension takes out instruments, it doesn't judge songs.
 
@@ -45,10 +45,11 @@ Fourteen 30-second clips, eight in English and six in South Asian languages, wit
 | NoMusic 3.1.1 | -22.7 dB (-16.3) | 0.82 (0.63) | -26.9 dB (-17.3) | 0.53 (0.20) |
 | **Cleanest** | **-26.8 dB (-20.1)** | **0.92 (0.83)** | **-27.5 dB (-20.6)** | **0.66 (0.43)** |
 | Quick | -21.1 dB (-16.0) | 0.84 (0.69) | | |
+| Quick, light model for very slow computers | -17.4 dB (-12.0) | 0.75 (0.63) | | |
 
 Music left: -20 dB means a hundredth of its energy remains. Voice clarity (ESTOI) runs from 0 to 1.
 
-Cleanest keeps voices much clearer. Quick is about level with NoMusic. The clips went through the same code the extension runs, as files, not as live recordings. Several clips share the same music, so this is fewer than fourteen different pieces.
+Cleanest keeps voices much clearer. Quick is about level with NoMusic. On a very slow or busy computer Quick falls back to a lighter model, and there NoMusic does better. These are files, not live recordings. For Cleanest, the big model ran in Python, the way the extension runs it but hearing 0.3 seconds ahead instead of 0.2; the last steps, and all of Quick, are the extension's own code. Several clips share the same music, so this is fewer than fourteen different pieces.
 
 ## What it can't do
 
@@ -68,7 +69,7 @@ Cleanest keeps voices much clearer. Quick is about level with NoMusic. The clips
 | `offscreen` | Clean the sound in a hidden page of its own |
 | `scripting` | Hold the picture back and show the small sign |
 | `storage` | Remember whether you prefer Cleanest or Quick |
-| One site or all sites, *only if you allow it* | "No wait" on that site, or holding the picture of a player that sits inside another site's page |
+| One other site at a time, *only if you allow it* | Holding the picture of a player from that site inside another page, or "No wait" there. "No wait" keeps the sound a page loads in memory in every tab of that site, also before you click the button |
 
 ## Check it yourself
 

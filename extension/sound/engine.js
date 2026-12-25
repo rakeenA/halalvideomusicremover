@@ -20,15 +20,16 @@ self.onmessage = async ({ data }) => {
       ort.env.wasm.wasmPaths = file("../vendor/");
       ort.env.logLevel = "error";
       ort.env.wasm.numThreads = 1; // the model is tiny: more threads would only wait for each other
-      // On a computer where the better model would eat too much of the time, the light one does.
+      // The light one lets clearly more music through, so it is only for computers that can't keep up with the better one.
       newDetector = await loadDetector(ort, file("../models/voice-or-not.onnx"));
-      let hop;
+      let hop, light;
       for (const name of ["speech", "speech-light"]) {
         newSpeech = await loadSpeech(ort, file(`../models/${name}.onnx`));
         hop = await timed(newSpeech(), newDetector());
-        if (hop < (HOP / RATE) * 0.4) break;
+        light = name === "speech-light";
+        if (hop < (HOP / RATE) * 0.65) break;
       }
-      postMessage({ ready: true, hop });
+      postMessage({ ready: true, hop, light });
     }
     if (data.early && job?.early) {
       const { sound, at, end } = data.early;

@@ -54,7 +54,7 @@ async function clip(name, tag, what) {
   let score = "";
   try { score = execFileSync("../.venv/Scripts/python.exe", ["live_score.py", name, tag], { cwd: "spike", encoding: "utf8", timeout: 200000, shell: false }); } catch (error) { score = String(error.message).slice(0, 120); }
   const pick = (pattern) => score.match(pattern)?.[1] ?? "?";
-  notes.push(`- **${what}: ${facts.mode === "clean" ? "the cleanest mode ran" : "it chose quick mode"}.** ${facts.delay.toFixed(1)} s delay, ${facts.lateSeconds} s of gaps, music left ${pick(/music left (-?[\d.]+)/)} dB, voice clarity ${pick(/clarity (-?[\d.]+)/)}. One slice took ${facts.speed.window.toFixed(2)} s (it needs under 1). ${facts.work ? `Slices on time: ${facts.work.done} of ${facts.work.done + facts.work.missed}. ` : ""}Load before: ${before.all}%.`);
+  notes.push(`- **${what}: ${facts.mode === "clean" ? "the cleanest mode ran" : (facts.light ? "it chose quick mode with the light model" : "it chose quick mode")}.** ${facts.delay.toFixed(1)} s delay, ${facts.lateSeconds} s of gaps, music left ${pick(/music left (-?[\d.]+)/)} dB, voice clarity ${pick(/clarity (-?[\d.]+)/)}. One slice took ${facts.speed.window.toFixed(2)} s (it needs under 1). ${facts.work ? `Slices on time: ${facts.work.done} of ${facts.work.done + facts.work.missed}. ` : ""}Load before: ${before.all}%.`);
   write(`Running since ${clock()}.`);
   return facts.mode;
 }

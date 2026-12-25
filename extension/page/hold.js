@@ -42,8 +42,9 @@ class Stopwatch {
       this.run(true);
       if (this.fresh) this.onWait?.(this.hold / 1000);
     });
-    on(video, "seeking", () => this.continues() || this.jump());
-    on(video, "emptied", () => this.jump());
+    // An advert, or the next video, in the same place: that is no jump. Both picture and sound simply go on.
+    on(video, "emptied", () => (this.swapped = true));
+    on(video, "seeking", () => this.swapped || this.continues() || this.jump());
     on(document, "fullscreenchange", () => this.place(true));
     on(document, "visibilitychange", () => document.hidden || this.flush());
     on(video, "pointermove", () => this.reveal());
@@ -95,6 +96,7 @@ class Stopwatch {
     if (this.stopped) return;
     this.video.requestVideoFrameCallback((now, frame) => this.take(now, frame));
     this.lastMedia = frame.mediaTime;
+    this.swapped = false;
     if (this.video.paused || this.video.seeking) return this.draw(this.video, frame.mediaTime); // looking around while paused
     if (this.fresh) {
       this.fresh = false;
