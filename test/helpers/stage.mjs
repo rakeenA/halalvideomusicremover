@@ -6,6 +6,7 @@ export async function stage(roots = {}) {
   const web = await serve({ "/pages/": "test/pages", "/shorts/": "test/pages", "/media/": "test/browser/media", ...roots });
   const chrome = await open({ extension: "extension", headless: !process.env.SHOW });
   const errors = [];
+  let tabs = 0;
   chrome.on((message) => {
     if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
     if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") errors.push(message.params.args.map((arg) => arg.value ?? arg.description).join(" "));
@@ -25,6 +26,8 @@ export async function stage(roots = {}) {
   return {
     web, chrome, errors, until, status, sound,
     async show(path) {
+      // Every tab its own address, so that the right one gets clicked.
+      if (path.startsWith("/")) path += `${path.includes("?") ? "&" : "?"}tab=${++tabs}`;
       const { targetId } = await chrome.send("Target.createTarget", { url: /^(http|about)/.test(path) ? path : web.url + path });
       const page = await chrome.attach((target) => target.targetId === targetId);
       page.id = targetId;
