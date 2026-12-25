@@ -1,5 +1,28 @@
 // Shows a video a little late, so its picture matches the cleaned sound.
 // Frames are only drawn on screen. They are never read, stored in a file or sent anywhere.
+(() => {
+class Slot {
+  constructor(due, media) {
+    Object.assign(this, { due, media });
+  }
+  close() {
+    this.closed = true;
+    this.picture?.close();
+  }
+}
+class Stopwatch {
+  total = 0;
+  since = performance.now();
+  run(on) {
+    if (on === (this.since !== null)) return;
+    this.total = this.read();
+    this.since = on ? performance.now() : null;
+  }
+  read() {
+    return this.total + (this.since === null ? 0 : performance.now() - this.since);
+  }
+}
+
 (globalThis.musicRemover ??= {}).Hold ??= class Hold {
   /** @param video the element  @param delay seconds to hold back  @param lag seconds Chrome's sound arrives late */
   constructor(video, { delay, lag, onWait }) {
@@ -85,27 +108,27 @@
     const slot = new Slot(this.taken.read() + frame.expectedDisplayTime - performance.now() + this.hold, frame.mediaTime);
     this.queue.push(slot);
     createImageBitmap(this.video, scale < 0.98 ? { resizeWidth: Math.max(2, Math.round(frame.width * scale)), resizeHeight: Math.max(2, Math.round(frame.height * scale)), resizeQuality: "medium" } : undefined)
-      .then((picture) => (slot.closed ? picture.close() : (slot.picture = picture)), () => this.stats.failed++);
+      .then((picture) => (slot.closed ? picture.close() : (slot.picture = picture)), () => { slot.due = -Infinity; this.stats.failed++; this.queue = this.queue.filter((one) => one !== slot); });
   }
   show() {
     if (this.stopped) return;
     requestAnimationFrame(() => this.show());
     const now = this.played.read() + 8;
-    let next;
-    while (this.queue.length && this.queue[0].due <= now) {
-      if (next) {
-        next.close();
-        this.stats.dropped++;
-      }
-      next = this.queue.shift();
+    // The newest frame that is due and ready. One that isn't ready yet is shown a moment late, not skipped.
+    let at = -1;
+    for (let i = 0; i < this.queue.length && this.queue[i].due <= now; i++) if (this.queue[i].picture) at = i;
+    for (const passed of this.queue.splice(0, Math.max(0, at))) {
+      passed.close();
+      this.stats.dropped++;
     }
-    if (next?.picture) {
+    const next = at >= 0 ? this.queue.shift() : null;
+    if (next) {
       this.draw(next.picture, next.media);
       this.stats.shown++;
       this.stats.last = { media: next.media, at: performance.now() };
       this.canvas.dispatchEvent(new Event("held-frame"));
+      next.close();
     }
-    next?.close();
     if ((this.ticks = (this.ticks ?? 0) + 1) % 12 === 0) this.place();
   }
   draw(picture, media = this.video.currentTime) {
@@ -124,7 +147,7 @@
   /** Lie exactly over the video, whatever the page does with it. */
   place(sure) {
     const { video, canvas } = this;
-    if (!video.isConnected) return;
+    if (this.stopped || !video.isConnected) return;
     if (video.nextSibling !== canvas) video.after(canvas);
     const alone = document.fullscreenElement === video || video.getRootNode().fullscreenElement === video;
     if (alone !== this.alone) {
@@ -178,25 +201,4 @@
     this.canvas.remove();
   }
 };
-
-class Slot {
-  constructor(due, media) {
-    Object.assign(this, { due, media });
-  }
-  close() {
-    this.closed = true;
-    this.picture?.close();
-  }
-}
-class Stopwatch {
-  total = 0;
-  since = performance.now();
-  run(on) {
-    if (on === (this.since !== null)) return;
-    this.total = this.read();
-    this.since = on ? performance.now() : null;
-  }
-  read() {
-    return this.total + (this.since === null ? 0 : performance.now() - this.since);
-  }
-}
+})();

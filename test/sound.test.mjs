@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FFT } from "../extension/sound/fft.js";
-import { polisher, HOP, LAG } from "../extension/sound/speech.js";
+import { polisher, HOP, POLISH } from "../extension/sound/speech.js";
+import { gate } from "../extension/sound/gate.js";
+import { LAG } from "../extension/sound/chain.js";
 import { Slices } from "../extension/sound/slices.js";
 import { cleanest, QUICK, AHEAD, FADE } from "../extension/sound/plan.js";
 import { RATE, WINDOW } from "../extension/sound/voices.js";
@@ -22,12 +24,12 @@ test("the transform undoes itself", () => {
   a.forEach((v, i) => { assert.ok(Math.abs(v / 256 - re[i]) < 1e-5); assert.ok(Math.abs(b[i] / 256 - im[i]) < 1e-5); });
 });
 
-test("the second pass leaves recognised speech alone, in stereo, exactly LAG samples late", async () => {
+test("the second pass leaves recognised speech alone, in stereo, exactly POLISH samples late", async () => {
   const left = noise(HOP * 40), right = noise(HOP * 40, 99);
   const [l, r] = await feed(polisher(pretend(1)), left, right);
   for (let i = HOP * 8; i < HOP * 30; i++) {
-    assert.ok(Math.abs(l[i + LAG.polished] - left[i]) < 2e-3, `left ${i}`);
-    assert.ok(Math.abs(r[i + LAG.polished] - right[i]) < 2e-3, `right ${i}`);
+    assert.ok(Math.abs(l[i + POLISH] - left[i]) < 2e-3, `left ${i}`);
+    assert.ok(Math.abs(r[i + POLISH] - right[i]) < 2e-3, `right ${i}`);
   }
 });
 
@@ -77,14 +79,14 @@ test("slices come in order, without gaps, and add up to the sound", async () => 
 test("every slice arrives before it has to be heard", async () => {
   for (const cost of [0.3, 0.6, 0.8, 0.95]) {
     const plan = cleanest(cost), { pieces } = await live({ cost: () => cost * 1.1, plan });
-    for (const { start, sent } of pieces) assert.ok(sent <= start + plan.delay - LAG.polished);
+    for (const { start, sent } of pieces) assert.ok(sent <= start + plan.delay - LAG.clean);
   }
 });
 
 test("when the computer is busy, the small model takes over and the big one comes back", async () => {
   const busy = (now) => (now > 4 * RATE && now < 7 * RATE ? 3 : 0.3);
   const { pieces, slices, plan } = await live({ cost: busy, seconds: 30 });
-  for (const { start, sent } of pieces) assert.ok(sent <= start + plan.delay - LAG.polished - plan.finish + HOP, "a slice came too late");
+  for (const { start, sent } of pieces) assert.ok(sent <= start + plan.delay - LAG.clean - plan.finish + HOP, "a slice came too late");
   const raw = pieces.map((piece) => piece.raw > 0);
   assert.ok(raw.includes(true), "nothing was handed over");
   assert.equal(raw.at(-1), false, "the big model never came back");
@@ -100,9 +102,28 @@ test("plans suit the computer", () => {
   assert.equal(cleanest(1.2), null);
   assert.equal(cleanest(0.3, 0.008), null);
   const { every, spare, finish, delay } = cleanest(0.5);
-  assert.equal(every + AHEAD + FADE + spare + finish + LAG.polished, delay);
-  assert.ok(cleanest(0.3).delay / RATE < 2.4);
-  assert.ok(cleanest(0.95).delay / RATE < 3.9);
-  assert.ok(QUICK[0].delay / RATE < 0.1);
+  assert.equal(every + AHEAD + FADE + spare + finish + LAG.clean, delay);
+  assert.ok(cleanest(0.3).delay / RATE < 2.7);
+  assert.ok(cleanest(0.95).delay / RATE < 4.2);
+  assert.ok(QUICK[0].delay / RATE < 0.15);
   for (const seconds of [0.1, 0.5, 0.9]) assert.equal(cleanest(seconds).every % HOP, 0);
+});
+
+/** Runs sound through the gate; `voice(second)` says when the pretend detector hears someone. */
+async function gated({ voice, original, kept, look = 10 }) {
+  let blocks = 0;
+  const shut = gate(async () => (voice(blocks++ * 0.032) ? 0.9 : 0.01), look), out = [];
+  for (let at = 0; at + HOP <= kept.length; at += HOP) out.push(...(await shut(original.subarray(at, at + HOP), kept.subarray(at, at + HOP), kept.subarray(at, at + HOP)))[0]);
+  return out.slice(look * HOP);
+}
+test("the gate closes on leftovers when nobody speaks, and opens before a voice begins", async () => {
+  const music = noise(8 * RATE), left = music.map((v) => v * 0.2);
+  const out = await gated({ original: music, kept: left, voice: (t) => t > 5 });
+  assert.ok(loudness(out.slice(2 * RATE, 4 * RATE)) < loudness(left) * 0.05, "still audible");
+  assert.ok(loudness(out.slice(5 * RATE, 7 * RATE)) > loudness(left) * 0.98, "the voice was cut");
+  assert.ok(loudness(out.slice(4.95 * RATE, 5 * RATE)) > loudness(left) * 0.9, "it opened too late");
+});
+test("the gate never touches a voice with nothing behind it, even one the detector misses", async () => {
+  const voice = noise(5 * RATE), out = await gated({ original: voice, kept: voice, voice: () => false });
+  for (let i = 0; i < 4 * RATE; i++) assert.ok(Math.abs(out[i] - voice[i]) < 1e-6);
 });

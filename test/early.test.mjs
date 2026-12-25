@@ -1,16 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Early } from "../extension/sound/early.js";
-import { HOP, LAG } from "../extension/sound/speech.js";
+import { LAG } from "../extension/sound/chain.js";
+import { HOP } from "../extension/sound/speech.js";
 import { RATE, WINDOW } from "../extension/sound/voices.js";
 
 const tone = (from, length) => Float32Array.from({ length }, (_, i) => Math.sin((from + i) * 0.031) * 0.3);
 /** An Early that copies sound through, with the second pass only being late. */
 function make() {
   const heard = new Map();
-  const late = () => { const line = []; return async (l, r) => { line.push([Float32Array.from(l), Float32Array.from(r)]); return line.length > LAG.polished / HOP ? line.shift() : [new Float32Array(HOP), new Float32Array(HOP)]; }; };
+  const late = () => { const line = []; return async (l, r) => { line.push([Float32Array.from(l), Float32Array.from(r)]); return line.length > LAG.clean / HOP ? line.shift() : [new Float32Array(HOP), new Float32Array(HOP)]; }; };
   let asked = 0;
-  const early = new Early({ window: WINDOW, separate: async (stereo) => { asked++; return stereo.map((c) => c.slice()); }, polisher: late, out: (start, left) => heard.set(start, left) });
+  const early = new Early({ window: WINDOW, separate: async (stereo) => { asked++; return stereo.map((c) => c.slice()); }, chain: late, out: (start, left) => heard.set(start, left) });
   return { early, heard, asked: () => asked };
 }
 const settle = () => new Promise((done) => setTimeout(done, 60));

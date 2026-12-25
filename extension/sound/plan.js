@@ -1,5 +1,6 @@
 // Decides how to work, from how long this computer takes to clean one window.
-import { HOP, LAG } from "./speech.js";
+import { LAG } from "./chain.js";
+import { HOP } from "./speech.js";
 import { RATE } from "./voices.js";
 
 const hops = (seconds) => Math.round((seconds * RATE) / HOP) * HOP;
@@ -20,7 +21,7 @@ export function cleanest(seconds, hop = 0.002) {
     const every = hops(step), second = (every / HOP) * hop; // the second pass over one slice
     if (seconds > step * 0.66 || second > step * 0.5) continue;
     const spare = hops(Math.max(0.5, seconds * 1.45)), finish = hops(0.1 + second * 0.5);
-    return { mode: "clean", every, spare, finish, delay: every + AHEAD + FADE + spare + finish + LAG.polished };
+    return { mode: "clean", every, spare, finish, delay: every + AHEAD + FADE + spare + finish + LAG.clean };
   }
   return null;
 }

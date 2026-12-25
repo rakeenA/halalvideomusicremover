@@ -3,8 +3,8 @@ import { FFT } from "./fft.js";
 
 export const HOP = 512;
 const SIZE = 2048, STEPS = SIZE / HOP;
-/** How far behind its input each kind of output runs, in samples. */
-export const LAG = { quick: HOP, polished: SIZE };
+/** How far behind its input the second pass runs, in samples. */
+export const POLISH = SIZE;
 
 export async function loadSpeech(ort, file) {
   const session = await ort.InferenceSession.create(file, { executionProviders: ["wasm"] });

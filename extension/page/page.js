@@ -138,7 +138,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
       if (back && Number.isFinite(video.duration)) video.currentTime = Math.max(0, video.currentTime - back);
     }
     // Cleaning moved to another tab: this one's own sound would come back, music and all.
-    if (by !== "you") quiet();
+    if (by !== "you" && by !== "again") quiet();
     finish();
   }
   /** Not turned off by the viewer: the page's own sound comes back, music and all, so nothing may play. */

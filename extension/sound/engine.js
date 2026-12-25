@@ -1,14 +1,16 @@
 // The worker every sound goes through. It runs the small speech model itself, and asks the
 // big model, in a worker of its own, for clearer voices when there is time for that.
 import * as ort from "../vendor/ort.wasm.min.mjs";
+import { cleanChain, LAG, quickChain } from "./chain.js";
 import { Early } from "./early.js";
+import { loadDetector } from "./gate.js";
 import { Slices } from "./slices.js";
-import { HOP, LAG, loadSpeech, polisher } from "./speech.js";
+import { HOP, loadSpeech } from "./speech.js";
 import { RATE, WINDOW } from "./voices.js";
 
 const file = (path) => new URL(path, import.meta.url).href;
 const failed = (error) => postMessage({ failed: String(error?.stack || error) });
-let newSpeech, pipe, big, job = null; // `job` is what is being cleaned right now
+let newSpeech, newDetector, pipe, big, job = null; // `job` is what is being cleaned right now
 let bigBusy = false, free = null, nextId = 0;
 const asked = new Map();
 
@@ -19,10 +21,11 @@ self.onmessage = async ({ data }) => {
       ort.env.logLevel = "error";
       ort.env.wasm.numThreads = 1; // the model is tiny: more threads would only wait for each other
       // On a computer where the better model would eat too much of the time, the light one does.
+      newDetector = await loadDetector(ort, file("../models/voice-or-not.onnx"));
       let hop;
       for (const name of ["speech", "speech-light"]) {
         newSpeech = await loadSpeech(ort, file(`../models/${name}.onnx`));
-        hop = await timed(newSpeech());
+        hop = await timed(newSpeech(), newDetector());
         if (hop < (HOP / RATE) * 0.4) break;
       }
       postMessage({ ready: true, hop });
@@ -50,15 +53,20 @@ self.onmessage = async ({ data }) => {
   }
 };
 
-/** Seconds per hop, once warm. */
-async function timed(speech) {
+/** Seconds per hop, once warm, for the speech model and its share of the detector. */
+async function timed(speech, detect) {
   const times = [], hum = Float32Array.from({ length: HOP }, (_, i) => 0.05 * Math.sin(i * 0.05));
   for (let i = 0; i < 60; i++) {
     const began = performance.now();
     await speech(hum.slice());
     times.push((performance.now() - began) / 1000);
   }
-  return times.slice(20).sort((a, b) => a - b)[20];
+  const block = new Float32Array(512);
+  for (let i = 0; i < 5; i++) await detect(block);
+  const began = performance.now();
+  for (let i = 0; i < 10; i++) await detect(block);
+  const share = ((performance.now() - began) / 10000) * (HOP / RATE / 0.032);
+  return times.slice(20).sort((a, b) => a - b)[20] + share;
 }
 
 /** The big model's voices, or null if they take longer than `patience` samples. */
@@ -88,7 +96,7 @@ async function separateEarly(stereo) {
 function restart({ epoch, at, mode, delay, plan }) {
   if (job) job.closed = true;
   for (const part of [job?.slices, job?.early]) if (part) part.closed = true;
-  const speech = newSpeech(), mine = (job = { epoch, at, captured: at, since: performance.now(), queue: Promise.resolve() });
+  const parts = { newSpeech, newDetector }, mine = (job = { epoch, at, captured: at, since: performance.now(), queue: Promise.resolve() });
   const send = (start, left, right, early = false) => {
     if (mine.closed) return;
     // Never pass on something that is not sound.
@@ -96,31 +104,30 @@ function restart({ epoch, at, mode, delay, plan }) {
     pipe.postMessage({ epoch, start, left, right, early }, left === right ? [left.buffer] : [left.buffer, right.buffer]);
   };
   if (mode === "early") {
-    mine.early = new Early({ window: WINDOW, separate: separateEarly, polisher: () => polisher(newSpeech()), out: (start, left, right) => send(start, left, right, true) });
+    mine.early = new Early({ window: WINDOW, separate: separateEarly, chain: () => cleanChain(parts), out: (start, left, right) => send(start, left, right, true) });
     postMessage({ earlyReady: true });
   }
   if (mode !== "clean") {
+    const chain = quickChain(parts);
     mine.take = async ({ start, left, right }) => {
       // Too late to be heard: skip it, or everything after it would be late as well.
       if (mine.captured - start > delay) return;
       // Better sound is there already for the next second or so.
       if (mine.early && mine.early.next - mine.early.position > RATE * 2.5) return;
-      const mix = new Float32Array(HOP);
-      for (let i = 0; i < HOP; i++) mix[i] = (left[i] + right[i]) / 2;
-      const voice = Float32Array.from(await speech(mix));
-      if (start - HOP >= at) send(start - HOP, voice, voice);
+      const [l, r] = await chain(left, right);
+      if (start - LAG.quick >= at) send(start - LAG.quick, l, r);
     };
     return;
   }
-  const polish = polisher(speech);
+  const chain = cleanChain(parts);
   mine.slices = new Slices({
     window: WINDOW, separate, every: plan.every, first: at,
     spare: plan.spare,
     clock: () => mine.captured + ((performance.now() - mine.since) / 1000) * RATE,
-    async out(start, left, right, raw) {
+    async out(start, left, right, raw, original) {
       for (let i = 0; i < left.length && !mine.closed; i += HOP) {
-        const [l, r] = await polish(left.subarray(i, i + HOP), right.subarray(i, i + HOP), i < raw);
-        const from = start + i - LAG.polished;
+        const [l, r] = await chain(left.subarray(i, i + HOP), right.subarray(i, i + HOP), original.subarray(i, i + HOP), i < raw);
+        const from = start + i - LAG.clean;
         if (from >= at) send(from, l, r);
       }
       postMessage({ progress: { epoch, done: this.done, missed: this.missed } });

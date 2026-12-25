@@ -71,6 +71,7 @@
   }
   /** Popovers opened later cover earlier ones, so come back on top. */
   raise() {
+    if (this.gone) return;
     if (!this.host.isConnected) (document.body ?? document.documentElement).append(this.host);
     try {
       if (this.host.matches(":popover-open")) this.host.hidePopover();
@@ -114,6 +115,7 @@
     this.host.style.top = `${top}px`;
   }
   remove() {
+    this.gone = true;
     clearTimeout(this.timer);
     this.host.remove();
   }

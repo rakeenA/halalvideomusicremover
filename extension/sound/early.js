@@ -1,7 +1,8 @@
 // Cleans sound before it is due. Unlike live slices, it can look at what comes next, and take
 // its time: it works from where the viewer is towards the end of what the page has loaded.
 import { FADE } from "./plan.js";
-import { HOP, LAG } from "./speech.js";
+import { LAG, middle } from "./chain.js";
+import { HOP } from "./speech.js";
 import { RATE } from "./voices.js";
 
 const PAGE = HOP * 128; // the sound is kept in pages of about a second and a half
@@ -9,9 +10,9 @@ export const EVERY = HOP * 128;
 const LEAD = 8 * RATE; // how far ahead to work
 
 export class Early {
-  /** window, separate: the big model. polisher: makes a second pass. out(start, left, right) */
-  constructor({ window, separate, polisher, out }) {
-    Object.assign(this, { window, separate, polisher, out });
+  /** window, separate: the big model. chain: makes the last steps. out(start, left, right) */
+  constructor({ window, separate, chain, out }) {
+    Object.assign(this, { window, separate, chain, out });
     this.pages = new Map();
     this.position = 0;
     this.end = Infinity;
@@ -77,7 +78,7 @@ export class Early {
   jump(position) {
     this.round = (this.round ?? 0) + 1;
     this.start = this.next = Math.max(0, Math.floor(position / HOP) * HOP);
-    this.polish = this.polisher();
+    this.finish = this.chain();
     this.tail = null;
   }
   async run() {
@@ -102,10 +103,11 @@ export class Early {
           return part;
         });
         this.tail = piece.map((channel) => channel.slice(EVERY));
+        const original = middle(this.read(start, EVERY));
         for (let i = 0; i < EVERY; i += HOP) {
-          const [left, right] = await this.polish(send[0].subarray(i, i + HOP), send[1].subarray(i, i + HOP), false);
+          const [left, right] = await this.finish(send[0].subarray(i, i + HOP), send[1].subarray(i, i + HOP), original.subarray(i, i + HOP), false);
           if (this.closed || round !== this.round) break;
-          if (start + i - LAG.polished >= this.start) this.out(start + i - LAG.polished, left, right);
+          if (start + i - LAG.clean >= this.start) this.out(start + i - LAG.clean, left, right);
         }
         if (round === this.round) this.next += EVERY;
         if (last && this.next > this.end) break;

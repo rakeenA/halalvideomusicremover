@@ -32,7 +32,7 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 
 async function start({ streamId, tabId, choice, quiet }) {
-  session?.stop("moved");
+  session?.stop(session.tabId === tabId ? "again" : "moved");
   clearTimeout(idle);
   const mine = (session = new Session(tabId, choice, quiet));
   try {

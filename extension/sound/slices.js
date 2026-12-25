@@ -3,6 +3,7 @@
 // Every `every` samples the newest window is separated again, and only a slice near its end
 // is used: late enough to be recent, with AHEAD samples after it so the model has heard what
 // comes next. Slices are cross-faded over FADE samples.
+import { middle } from "./chain.js";
 import { AHEAD, FADE } from "./plan.js";
 
 export class Slices {
@@ -12,7 +13,7 @@ export class Slices {
    * every     samples per slice
    * first     the first sample that counts; everything before it is taken as silence
    * spare     samples the model may take, from the moment a slice is complete
-   * out       async (start, left, right, raw) => void, called in order and without gaps;
+   * out       async (start, left, right, raw, original) => void, called in order and without gaps;
    *           the first `raw` samples hold sound the model did not clean
    * clock     the time now, in samples
    */
@@ -65,7 +66,7 @@ export class Slices {
         const mixed = this.tail?.raw;
         this.tail = { raw, piece: piece.map((channel) => channel.slice(every)) };
         this.next += every;
-        await this.out(start, ready[0], ready[1], raw ? every : mixed ? FADE : 0);
+        await this.out(start, ready[0], ready[1], raw ? every : mixed ? FADE : 0, middle(this.read(start, every)));
       }
     } finally {
       this.busy = false;

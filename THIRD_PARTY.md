@@ -4,9 +4,11 @@
 | --- | --- | --- | --- |
 | SCNet, the voice model (`models/voices.onnx`) | Weinan Tong and others; weights published by starrytong and Roman Solovyev (ZFTurbo) | MIT | [starrytong/SCNet](https://github.com/starrytong/SCNet), [checkpoint v1.0.6](https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v.1.0.6) |
 | FastEnhancer S, the speech model (`models/speech.onnx`) | AHN Sung Hwan | MIT for the code; see below for the weights | [aask1357/fastenhancer](https://github.com/aask1357/fastenhancer), release `onnx-48khz-v1` |
+| FastEnhancer T, the light speech model (`models/speech-light.onnx`) | the same | the same | the same |
+| Silero VAD v6, the voice detector (`models/voice-or-not.onnx`) | Silero Team | MIT | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) |
 | ONNX Runtime Web 1.31.1 (`vendor/`) | Microsoft | MIT | [npm](https://www.npmjs.com/package/onnxruntime-web/v/1.31.1) |
 
-**What was changed.** SCNet was exported again for a two-second window, with only its voice output, and its LSTM and matrix weights stored in 8 bits (`spike/export_scnet.py`, `spike/quantize.py`). FastEnhancer is unchanged.
+**What was changed.** SCNet was exported again for a two-second window, with only its voice output, and its LSTM and matrix weights stored in 8 bits (`spike/export_scnet.py`, `spike/quantize.py`). The others are unchanged.
 
 **About the weights.** Code licences don't always settle what applies to trained weights:
 - The author of SCNet [confirms](https://github.com/starrytong/SCNet/issues/35#issuecomment-4999873539) that its weights are MIT. They were trained on MUSDB18-HQ, a data set licensed for educational use.
@@ -19,6 +21,8 @@ Copyright (c) 2024 starrytong (SCNet)
 Copyright (c) 2024 Roman Solovyev (ZFTurbo)
 
 Copyright (c) 2025 AHN Sung Hwan (FastEnhancer)
+
+Copyright (c) 2020-present Silero Team (Silero VAD)
 
 Copyright (c) Microsoft Corporation (ONNX Runtime)
 

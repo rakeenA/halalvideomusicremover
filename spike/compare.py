@@ -78,6 +78,11 @@ def line_up(y, x, most=4096):
     """Remove a constant delay, so a model isn't marked down for being a few milliseconds late."""
     n = 1 << (len(x)*2).bit_length(); c = np.fft.irfft(np.fft.rfft(y, n) * np.conj(np.fft.rfft(x, n)), n); k = int(np.argmax(c[:most])); return np.pad(y[k:], (0, k)), k
 def method(name, mix, saved=None):
+    if name.startswith("ours"):  # the extension's own code: ours-clean, ours-quick, ours-light
+        f, t, v = made / "p-in.f32", made / "p-out.f32", made / "p-voices.f32"; mix.astype("<f4").tofile(f); more = ["light"] if name == "ours-light" else []
+        if name == "ours-clean": np.load(saved("scnet-88q/1/0.3")).astype("<f4").tofile(v); more = [str(v)]
+        subprocess.run(["node", str(here / "product.mjs"), "clean" if name == "ours-clean" else "quick", str(f), str(t), *more], check=True, capture_output=True)
+        return np.fromfile(t, "<f4")
     if name == "nomusic": return fast(mix, "s+")
     if name.startswith("fe-"): return enhance(mix, name[3:])
     if ">" in name:

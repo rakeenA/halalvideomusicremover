@@ -38,28 +38,41 @@ async function face(tabId, state) {
   ]).catch(() => {}); // the tab is gone
 }
 
+let starting = null; // { id, cancelled }
 async function toggle(tab) {
+  if (starting?.id === tab.id) {
+    // Clicked again before it was ready: that means no.
+    starting.cancelled = true;
+    if (await hasSound()) await sound({ do: "stop" }).catch(() => {});
+    return face(tab.id, null);
+  }
   const current = (await hasSound()) ? await sound({ do: "status" }) : null;
   if (current?.tabId === tab.id) return sound({ do: "stop" });
   await begin(tab);
 }
 async function begin(tab) {
+  const mine = (starting = { id: tab.id, cancelled: false });
   await face(tab.id, "loading");
   try {
     // Ask for the stream first: Chrome only allows it right after the click.
     const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
     await openSound();
     const { choice } = await chrome.storage.local.get({ choice: "auto" });
+    if (mine.cancelled) return;
     const started = sound({ do: "start", streamId, tabId: tab.id, choice, quiet: globalThis.quiet });
     await addToPage(tab.id);
     await started;
+    if (mine.cancelled) return await sound({ do: "stop" });
     // Muted by us when cleaning ended without being asked to? It is in good hands again.
     await unmute(tab.id);
   } catch (error) {
     console.error(error);
     const status = (await hasSound()) ? await sound({ do: "status" }).catch(() => null) : null;
     if (status?.tabId === tab.id) await sound({ do: "stop" }).catch(() => {});
-    await sorry(tab, error);
+    if (!mine.cancelled) await sorry(tab, error);
+  } finally {
+    if (starting === mine) starting = null;
+    if (mine.cancelled) await face(tab.id, null);
   }
 }
 async function addToPage(tabId) {
@@ -94,7 +107,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   }
   if (off) {
     chrome.storage.session.remove("cleaning");
-    if (by === "you" || by === "failed") face(tabId, null);
+    if (["you", "failed", "again"].includes(by)) face(tabId, null);
     else mute(tabId);
   }
   if (allow) chrome.windows.create({ url: chrome.runtime.getURL(`pages/allow.html?tab=${tabId}`), type: "popup", width: 460, height: 420 });
