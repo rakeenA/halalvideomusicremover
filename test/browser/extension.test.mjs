@@ -2,8 +2,6 @@
 import { after, before, test as run } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { early } from "../../extension/sound/plan.js";
-import { HOP } from "../../extension/sound/speech.js";
 import { beginnings, loud, sleep, stage } from "../helpers/stage.mjs";
 
 let s, page, mode; // `mode` is what this computer can do: "clean", or "quick" when it is slow
@@ -202,6 +200,50 @@ fresh("a video inside a closed-off part of the page is found", { timeout: 60000 
   await off();
 });
 
+fresh("before the viewer has agreed, a click only opens the page that asks", { timeout: 90000 }, async (t) => {
+  t.after(() => s.worker().then((worker) => worker.run("chrome.storage.local.set({ agreed: true })")));
+  const worker = await s.worker(), asking = async () => (await s.chrome.targets()).filter((target) => target.type === "page" && target.url.endsWith("welcome.html"));
+  await worker.run('chrome.storage.local.remove("agreed")');
+  for (const { targetId } of await asking()) await s.chrome.send("Target.closeTarget", { targetId });
+  page = await s.show("/pages/video.html");
+  await page.run("v.muted = true; v.play(); 1");
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(await s.press(page), { ok: true });
+    await sleep(1500);
+    assert.equal((await asking()).length, 1, "one page asks");
+    assert.equal(await s.status(), null, "it started");
+    // Its scripts would live where the page can't see them, so look there. The click itself allows us that.
+    const { id } = await worker.run(`chrome.tabs.query({}).then((tabs) => tabs.find((tab) => tab.url?.includes("${await page.run("location.search")}")))`);
+    assert.deepEqual(await worker.run(`chrome.scripting.executeScript({ target: { tabId: ${id} }, func: () => [!!globalThis.musicRemover, document.querySelectorAll("[data-music-remover]").length] }).then(([{ result }]) => result)`), [false, 0], "the page was touched");
+    t.diagnostic(`the video's tab: ${await page.run("JSON.stringify({ hidden: document.hidden, paused: v.paused })")}`);
+    assert.deepEqual(await worker.run('chrome.tabCapture.getCapturedTabs().then((tabs) => tabs.filter((tab) => tab.status !== "stopped"))'), []);
+  }
+  const [{ targetId }] = await asking(), question = await s.chrome.attach((target) => target.targetId === targetId);
+  assert.match(await question.run("document.body.innerText"), /uses the sound of that tab[\s\S]*Nothing you watch is saved or sent[\s\S]*I agree, turn it on/);
+  await question.run('document.querySelector("#agree").click()');
+  await s.until("the next step", () => question.run('document.querySelector("#ask").hidden && !document.querySelector("#ready").hidden'));
+  assert.equal(await s.status(), null, "agreeing alone starts nothing");
+  await s.chrome.send("Target.closeTarget", { targetId });
+  await click();
+  await s.playing();
+  assert.equal((await asking()).length, 0, "it asked again");
+  await off();
+});
+
+fresh("the timing tone plays once, and the next page uses what it found", { timeout: 90000 }, async (t) => {
+  await begin("/pages/video.html");
+  const measured = await s.until("the measured delay", async () => { const now = await s.status(); return now.measured && now; }, 20000);
+  await page.run('location.href = "/pages/two.html"');
+  await s.until("the next page", () => page.run('document.readyState === "complete" && !!window.silent').catch(() => false));
+  await (await s.sound()).run('window.asked = 0; tests.session.pages.get(0).port.onMessage.addListener((message) => { if (message.listen || message.blip) window.asked++; }); 1');
+  await page.run("silent.muted = false; silent.play(); 1");
+  await sleep(5000);
+  assert.equal(await (await s.sound()).run("window.asked"), 0, "it played again");
+  t.diagnostic(`${Math.round(measured.lag * 1000)} ms`);
+  assert.equal((await s.status()).lag, measured.lag);
+  await off();
+});
+
 fresh("moving to another page never lets the music through", { timeout: 90000 }, async (t) => {
   await begin("/pages/video.html?file=hum.webm", mode);
   await sleep(3500);
@@ -216,38 +258,6 @@ fresh("moving to another page never lets the music through", { timeout: 90000 },
   assert.equal((await s.status()).state, "on");
   await off();
 });
-
-for (const kind of ["webm", "mp4"]) {
-  fresh(`a streaming player (${kind}) is cleaned ahead of time, with nothing running late`, { timeout: 120000 }, async (t) => {
-    page = await s.show("about:blank");
-    // What the extension does itself where the viewer allowed it.
-    await page.send("Page.enable");
-    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: readFileSync("extension/page/tap.js", "utf8") });
-    await page.run(`location.href = "${s.web.url}/pages/stream.html?sound=${kind}"`);
-    await s.until("the player", () => page.run("window.v?.readyState > 2").catch(() => false));
-    await page.run("v.muted = true; v.play(); 1");
-    await click();
-    await s.until("a decision", async () => { const now = await s.status(); return now?.state === "on" && now.speed; }, 90000);
-    const { speed } = await s.status();
-    t.diagnostic(`one second and a half of sound takes ${(speed.window + speed.hop * 128).toFixed(2)} s`);
-    if (!early(speed.window, speed.hop, HOP * 128)) return await off(), t.skip(`this computer is too busy: ${JSON.stringify(speed)}`);
-    await s.playing("early");
-    await s.until("early sound", async () => (await s.status()).early > 3);
-    assert.equal(await page.run(`document.querySelectorAll('${HELD}').length`), 0, "no picture has to wait");
-    const before = await s.status(), heard = await s.listen(8), after = await s.status();
-    t.diagnostic(`early for ${(after.early - before.early).toFixed(1)} of ${(after.played - before.played).toFixed(1)} s, in ${loud(heard.in).toFixed(0)} dB, out ${loud(heard.out).toFixed(0)} dB`);
-    assert.ok(after.early - before.early > (after.played - before.played) * 0.9);
-    // Where are the words in what comes out, and where is the video? They belong at even seconds.
-    const [media, at] = await page.run("[v.currentTime, performance.timeOrigin + performance.now()]");
-    const apart = beginnings(heard.out, heard.rate, heard.out.reduce((most, v) => Math.max(most, Math.abs(v)), 0) * 0.3).filter((word) => word > 0.7).map((word) => { // the recording may begin inside a word
-      const place = media + (heard.at + word * 1000 - at) / 1000, d = ((place % 2) + 2) % 2; return Math.round((d > 1 ? d - 2 : d) * 1000); });
-    t.diagnostic(`words after their moment in the video, ms: ${apart.join(" ")}`);
-    assert.ok(apart.length >= 2 && apart.every((d) => Math.abs(d) < 90));
-    await page.run("v.currentTime = 30");
-    await s.until("sound after a jump", async () => (await s.status()).early > after.early + 1, 15000);
-    await off();
-  });
-}
 
 fresh("a locked video is refused, and nothing is heard", { timeout: 60000 }, async () => {
   await begin("/pages/video.html");
@@ -264,6 +274,36 @@ fresh("if the engine breaks, the tab stays silent", { timeout: 60000 }, async ()
   assert.equal(await (await s.sound()).run("tests.session.stream.getAudioTracks()[0].readyState"), "live", "the tab's own sound came back");
   s.errors.length = 0;
   await off();
+});
+
+fresh("when sound goes missing the sign says so, and in the end it asks what to do", { timeout: 90000 }, async () => {
+  await begin("/pages/video.html");
+  await s.until("a settled mode", async () => (await s.status()).state === "on");
+  const sound = await s.sound(), text = () => page.run(`document.querySelector('[data-music-remover="sign"]').shadowRoot.querySelector(".name").textContent`);
+  const press = (name) => page.run(`document.querySelector('[data-music-remover="sign"]').shadowRoot.querySelector("${name}").click(); 1`);
+  const shown = (name) => page.run(`document.querySelector('[data-music-remover="sign"]').shadowRoot.querySelector("${name}").getBoundingClientRect().width > 0`);
+  // From here on we say what is lost, not this computer.
+  const lose = (share) => sound.run(`tests.session.count = () => {}; tests.session.notice(${share}); tests.session.notice(${share}); 1`);
+  await lose(1);
+  await s.until("the truth", async () => (await text()) === "Your computer is busy, catching up", 5000);
+  assert.equal(await shown(".wait"), false, "it asks too soon");
+  await sound.run("tests.session.busySince -= 20000; 1");
+  await lose(1);
+  await s.until("the question", async () => (await text()) === "Your computer is too busy" && (await shown(".wait")) && (await shown(".leave")), 5000);
+  assert.equal((await s.status()).state, "on", "it gave up by itself");
+  await press(".wait");
+  await s.until("waiting", async () => (await text()) === "Your computer is busy, catching up", 5000);
+  await lose(1);
+  assert.equal((await s.status()).busy, "now", "it asks again and again");
+  await lose(0);
+  await s.until("all is well", async () => (await text()) === "Music removed", 5000);
+  await lose(1);
+  await sound.run("tests.session.busySince -= 20000; 1");
+  await lose(1);
+  await s.until("the question again", () => shown(".leave"), 5000);
+  await press(".leave");
+  await s.until("off", async () => !(await s.status()));
+  await page.run("v.muted = true; 1");
 });
 
 fresh("trying again after a failure keeps hold of the tab all the while", { timeout: 60000 }, async () => {
@@ -336,7 +376,7 @@ fresh("a new address in the same page changes nothing", { timeout: 60000 }, asyn
 });
 
 fresh("moving to a second tab leaves the first one paused and muted", { timeout: 90000 }, async (t) => {
-  const worker = await s.chrome.attach((target) => target.type === "service_worker" && target.url.includes(s.chrome.extensionId));
+  const worker = await s.worker();
   const muted = () => worker.run('chrome.tabs.query({}).then((tabs) => tabs.filter((tab) => tab.mutedInfo.muted && tab.mutedInfo.reason === "extension").map((tab) => tab.id))');
   t.diagnostic(`muted before: ${JSON.stringify(await worker.run('chrome.storage.session.get("muted")'))}`);
   const before = await muted();

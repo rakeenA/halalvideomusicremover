@@ -1,0 +1,9 @@
+body { padding: 0; font-size: 17px }
+main { max-width: 620px; margin: 0 auto; padding: clamp(32px, 9vh, 96px) 24px 48px }
+h1 { font-size: clamp(30px, 6vw, 40px); line-height: 1.15; margin: 0 0 16px; outline: none }
+section:last-child { margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--line) }
+#ask p { color: var(--ink) }
+button { font-size: 17px; padding: 13px 24px }
+ol { margin: 0; padding-left: 1.3em } li { margin: 0 0 14px; color: var(--soft); text-wrap: pretty } b { color: var(--ink) }
+.done, .is .todo { display: none } .is .done { display: inline }
+[hidden] { display: none }

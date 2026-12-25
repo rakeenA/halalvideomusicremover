@@ -30,7 +30,7 @@ if (!ENGINE.files.every((file) => existsSync(join(vendor, file)))) {
 }
 
 const manifest = JSON.parse(readFileSync(join(root, "extension/manifest.json")));
-for (const file of [...Object.values(manifest.icons), ...ENGINE.files.map((name) => `vendor/${name}`), "models/voices.onnx", "models/speech.onnx", "models/speech-light.onnx", "models/voice-or-not.onnx", "sound/offscreen.html"]) if (!existsSync(join(root, "extension", file))) throw new Error(`missing: extension/${file}`);
+for (const file of [...Object.values(manifest.icons), ...ENGINE.files.map((name) => `vendor/${name}`), "models/voices.onnx", "models/speech.onnx", "models/speech-light.onnx", "models/voice-or-not.onnx", "sound/offscreen.html", "pages/welcome.html", "licences/ONNX-Runtime-ThirdPartyNotices.txt"]) if (!existsSync(join(root, "extension", file))) throw new Error(`missing: extension/${file}`);
 console.log(`extension/ is ready (version ${manifest.version})`);
 
 if (process.argv.includes("--zip")) {

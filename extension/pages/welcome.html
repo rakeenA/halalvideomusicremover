@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halal Music Remover</title>
+<link rel="icon" href="../icons/48.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="welcome.css">
+<main>
+  <section id="ask">
+    <h1>Before you start</h1>
+    <p>When you click the icon, Halal Music Remover uses the sound of that tab to take the music out. It also uses the page’s video and captions, to keep them in step with the voices.</p>
+    <p>This happens on your computer. Nothing you watch is saved or sent. It only works in a tab where you clicked, and it remembers your settings.</p>
+    <div class="row"><button id="agree">I agree, turn it on</button></div>
+  </section>
+  <section id="ready" hidden>
+    <h1 tabindex="-1">It’s ready</h1>
+    <ol>
+      <li id="pin"><b>Pin the icon.</b> <span class="todo">Click the puzzle piece at the top right of this window, then the pin beside Halal Music Remover.</span><span class="done">Done, you can see it at the top right.</span></li>
+      <li><b>Play a video, then click the icon.</b> The first time takes a few seconds, and it stays silent while it gets ready. A small sign on the video tells you when the music is out. Click again to turn it off.</li>
+    </ol>
+  </section>
+  <section>
+    <p><b>What it can’t do.</b> Locked videos, such as Netflix. And it keeps every voice, so it keeps singing.</p>
+    <p><b>For Quran, switch it off.</b> There is no music to take out, and it can dull the reciter’s voice.</p>
+  </section>
+</main>
+<script src="welcome.js"></script>
+</html>

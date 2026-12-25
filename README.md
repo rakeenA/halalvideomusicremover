@@ -7,7 +7,7 @@ A Chrome extension. Click the button while a video plays. The music goes, the vo
 - **Made for any site you can open in Chrome.** It works on the sound of the tab, whatever the website. So far it has been tried briefly on YouTube, Facebook, Instagram reels and TikTok, and on our own test pages; see [what hasn't been tried](#what-hasnt-been-tried).
 - **Clear voices.** A real voice-separation model runs on your computer, and a second small one tidies up after it. See [the numbers](#how-good-is-it).
 - **When something goes wrong, it goes quiet.** If the engine breaks or your computer can't keep up, you hear silence, not the original. If cleaning ends without you asking for it, the tab is paused and muted.
-- **Private.** The models are part of the extension. It never contacts a server, and nothing you watch is saved or sent. It only remembers your settings: Automatic or Always quick, and the sites where you chose "No wait".
+- **Private.** The models are part of the extension. It never contacts a server, and nothing you watch is saved or sent. It only remembers your settings: that you agreed at the start, and Automatic or Always quick.
 
 **Everything that isn't a voice goes too.** Footsteps, rain, crowds and engines are removed or turned well down along with the music. Singing is a voice, so it stays: the extension takes out instruments, it doesn't judge songs.
 
@@ -19,22 +19,22 @@ It isn't in the Chrome Web Store and there is no ready-made download yet, so you
 2. In that folder, run `node tools/build.mjs`. It fetches one file set, ONNX Runtime Web, and checks its fingerprint.
 3. Open `chrome://extensions` and switch on **Developer mode** (top right).
 4. Choose **Load unpacked** and pick the `extension` folder.
-5. Click the puzzle piece next to the address bar, and pin **Halal Music Remover**.
+5. A page opens that says what the extension uses. Read it and press **I agree, turn it on**. Until then the button only opens that page.
+6. Click the puzzle piece next to the address bar, and pin **Halal Music Remover**.
 
 ## Use
 
 Open a video and click the button, or press **Alt+Shift+M**. Click again to turn it off.
 
-A small sign on the video says what is happening. The extension picks the best of three ways of working:
+A small sign on the video says what is happening. The extension picks the better of two ways of working:
 
-| | Cleanest | Cleanest, no wait | Quick |
-| --- | --- | --- | --- |
-| Voices | Clearest | Clearest | A little less clear |
-| Wait | Picture and sound run 2 to 4 seconds late, together | None | Almost none |
-| Used for | Lectures, news, documentaries, films | The same, on streaming sites you allow | Shorts and reels, players inside other pages, slow computers |
+| | Cleanest | Quick |
+| --- | --- | --- |
+| Voices | Clearest | A little less clear |
+| Wait | Picture and sound run 2 to 4 seconds late, together | Almost none |
+| Used for | Lectures, news, documentaries, films | Shorts and reels, players inside other pages, slow computers |
 
 - **Cleanest** takes those few seconds again at every start and jump, and when you come back to the tab. The site's progress bar runs that far ahead of the picture. Captions wait with the picture on YouTube and other common players.
-- **No wait** is new and still being tried out. Open **More** on the sign and choose **No wait on this site**. Many players load their sound ahead of time, so it can be cleaned before you get there.
 - **Quick** can always be chosen: **More**, then **Always quick**.
 
 ## How good is it?
@@ -67,7 +67,6 @@ There were no gaps, picture and sound ran 3.1 seconds late together, and the sco
 ## What hasn't been tried
 
 - **Most websites, and long videos.** A test program tried a few videos: Facebook in the cleanest mode for 32 seconds, Instagram reels and TikTok in quick mode for 40 seconds, and YouTube for 10 seconds with the real voice model, because YouTube stops videos in the test browser. Mostly signed out. A nine-minute film played twice in quick mode, with 0.07 seconds of sound lost in all. The cleanest mode played one film for nearly nine minutes, then dropped to quick mode when the laptop got busy, with about 3 seconds of sound lost at that point.
-- **"No wait" with the real voice model.** It has only run with the stand-in.
 - **A slow laptop.** We expect most to get Quick.
 - **Nasheeds and other singing**, beyond one voices-only nasheed: the cleanest mode lost none of it but made it a little less clear (0.83, where 1 is untouched).
 - **Quick mode on film scenes**, which is why its cells above are empty.
@@ -81,6 +80,7 @@ There were no gaps, picture and sound ran 3.1 seconds late together, and the sco
 - **Quran recitation in quick mode.** Parts of long, held sounds are turned down: clarity was 0.73 to 0.77 on two recordings of one recitation, with 6 to 8% of its moments nearly lost. The cleanest mode is much gentler (0.96, about 2%). There is no music to remove, so it's best to turn the extension off.
 - **Following a link to another website.** The sound stays cleaned, in quick mode. Click the button off and on for the cleanest voices there: Chrome only lets the extension touch the page you clicked on.
 - **Whispering under loud music**, or several people shouting over it, can lose words.
+- **A computer that is fully busy.** When even quick mode can't keep up, parts of the sound go missing, in gaps of about half a second. The sign says so. Music doesn't get through.
 - **Two tabs at once.** Starting it in a second tab stops it in the first, which is paused and muted.
 
 ## What it asks for, and why
@@ -93,8 +93,10 @@ Chrome may warn that it can "read and change all your data on all websites". Tha
 | `tabCapture` | Take over that tab's sound to clean it |
 | `offscreen` | Clean the sound in a hidden page of its own |
 | `scripting` | Hold the picture back and show the small sign |
-| `storage` | Remember whether you prefer Cleanest or Quick |
-| One other site at a time, *only if you allow it* | Holding the picture of a player from that site inside another page, or "No wait" there. "No wait" keeps the sound a page loads in memory in every tab of that site, also before you click the button |
+| `storage` | Remember that you agreed, and whether you prefer Automatic or Always quick |
+| One other site at a time, *only if you allow it* | Hold the picture of a player from that site inside another page |
+
+Each time you turn it on, it plays one tone in the page: 0.03 seconds, very soft and too high for most people to hear. It is only there to time how late the sound arrives, so that picture and voices match.
 
 ## Check it yourself
 
@@ -102,12 +104,12 @@ You need Node.js, FFmpeg for the test videos, and Chrome.
 
 ```
 node tools/build.mjs
-node --test test/sound.test.mjs test/early.test.mjs test/containers.test.mjs
+node --test test/sound.test.mjs test/package.test.mjs
 node test/browser/make-media.mjs
 node --test test/browser/extension.test.mjs
 ```
 
-The browser tests use the real models. On a slow or busy computer the cleanest mode never starts, so set `PRETEND=1` to put a stand-in where the big model goes and check everything around it.
+The browser tests use the real models, in a copy of the extension with a few lines added so that they can listen in ([rig.mjs](test/helpers/rig.mjs)). The extension itself has no test tools in it. On a slow or busy computer the cleanest mode never starts, so set `PRETEND=1` to put a stand-in where the big model goes and check everything around it.
 
 [How it works](docs/how-it-works.md) explains the design. [spike/](spike/) holds the experiments behind it, and the scripts that made the numbers above.
 

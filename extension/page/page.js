@@ -1,14 +1,12 @@
 // Runs in every frame of a tab being cleaned: finds what plays, holds its picture, and reports.
 // Added again to a page that has it already (its address changed, say): leave the running one alone.
 if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
-  const { Ahead, Hold, Pill, still } = globalThis.musicRemover;
+  const { Hold, Pill, still } = globalThis.musicRemover;
   const FEED = /\/(shorts|reels?|clips)(\/|$)|(^|\.)tiktok\.com|(^|\.)snapchat\.com\/spotlight/;
   const top = window === window.top;
   const holds = new Map(), starts = [], known = new WeakMap(), listen = new AbortController();
   let status = { state: "loading" }, port = null, sent = "", over = false, waitUntil = 0, feed = false, blipped = false, roots = [document];
   const pill = top ? new Pill((message) => port?.postMessage(message.allow ? { allow: embeds().sites } : message)) : null;
-
-  const ahead = new Ahead((message) => port?.postMessage(message));
 
   // ---- what plays here ----
   const everything = () => roots.flatMap((root) => [...root.querySelectorAll("video, audio")]);
@@ -60,12 +58,9 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     feed = FEED.test(location.hostname + location.pathname) || starts.length >= 4 || (feed && short);
     const locked = videos.some((video) => video.mediaKeys || known.get(video)?.locked);
     const loose = videos.some((video) => (video.getRootNode().pictureInPictureElement ?? document.pictureInPictureElement) === video || !video.requestVideoFrameCallback);
-    const main = videos.reduce((best, video) => (!best || large(video) > large(best) ? video : best), null) ?? (ahead.video?.isConnected ? ahead.video : null);
-    const early = !!main && videos.length <= 1 && !locked && ahead.suits(main);
-    ahead.follow(early ? main : null);
-    keepUp(videos, locked || loose || status.mode === "early");
+    keepUp(videos, locked || loose);
     const facts = {
-      playing: playing.length > 0, media: media.length > 0, held: holds.size > 0 || standing, feed, locked, loose, early,
+      playing: playing.length > 0, media: media.length > 0, held: holds.size > 0 || standing, feed, locked, loose,
       volume: playing.length ? Math.max(...playing.map((one) => one.volume)) : media.some((one) => plays(one)) ? 0 : null,
     };
     const text = JSON.stringify(facts);
@@ -94,7 +89,6 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     if (message.off) return leave(message);
     const before = status;
     status = message.status;
-    if (status.state === "loading" && before.state !== "loading") ahead.given = null; // it started over
     // Loading the big model takes a moment. Nobody should miss what is said meanwhile.
     if (status.settling && !before.settling) {
       for (const video of everything()) if (plays(video) && loud(video) && video.duration < 1e6) { known.set(video, { ...known.get(video), resume: true }); still.pause(video); }
@@ -103,13 +97,14 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     if (status.round !== before.round) for (const [video, hold] of holds) { hold.stop(); holds.delete(video); }
     look();
     if (!status.settling) goOn();
-    if (status.mode) blip();
+    if (status.mode && !status.timed) blip();
     if (status.lag !== before.lag) for (const hold of holds.values()) hold.setLag(status.lag);
     speak();
   }
   /**
    * How long does this page's sound take to reach the extension? Play one short blip, too high and too
-   * soft to hear and in a tab that is silent anyway, and let the other side time it.
+   * soft to hear and in a tab that is silent anyway, and let the other side time it. Once each time the
+   * viewer turns cleaning on: the next pages of the tab use what was found.
    */
   async function blip() {
     if (blipped || !top) return;
@@ -158,8 +153,8 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     const playing = everything().filter(plays), embed = reason === "loose" && !playing.length && embeds().sites.length > 0;
     // "loose" also means that nothing can be heard. Then say that, and not that the picture is the trouble.
     const why = reason !== "loose" || playing.some(loud) ? reason : playing.some((one) => one instanceof HTMLVideoElement && large(one)) ? "muted" : null;
-    const key = state === "preparing" && !status.settling && mode === "quick" && playing.length ? (why === "muted" ? why : "quick") : state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "early" ? "early" : mode === "clean" ? "clean" : embed ? "embed" : ["feed", "slow", "loose", "muted"].includes(why) ? why : mode ? "quick" : "loading";
-    pill.say(key, { delay, choice, allow: embed, faster: key === "clean" && !ahead.here });
+    const key = status.busy && ["on", "preparing"].includes(state) ? (status.busy === "long" ? "stuck" : "busy") : state === "preparing" && !status.settling && mode === "quick" && playing.length ? (why === "muted" ? why : "quick") : state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "clean" ? "clean" : embed ? "embed" : ["feed", "slow", "loose", "muted"].includes(why) ? why : mode ? "quick" : "loading";
+    pill.say(key, { delay, choice, allow: embed });
     seat();
   }
   function seat() {
@@ -192,7 +187,6 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     over = true;
     for (const hold of holds.values()) hold.stop();
     holds.clear();
-    ahead.stop();
     clearInterval(timer);
     clearInterval(explorer);
     listen.abort();

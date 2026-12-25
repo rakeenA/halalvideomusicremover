@@ -4,8 +4,9 @@ import { FFT } from "../extension/sound/fft.js";
 import { polisher, HOP, POLISH } from "../extension/sound/speech.js";
 import { gate } from "../extension/sound/gate.js";
 import { LAG } from "../extension/sound/chain.js";
+import { Quick } from "../extension/sound/quick.js";
 import { Slices } from "../extension/sound/slices.js";
-import { cleanest, early, QUICK, AHEAD, FADE } from "../extension/sound/plan.js";
+import { cleanest, QUICK, AHEAD, FADE } from "../extension/sound/plan.js";
 import { RATE, WINDOW } from "../extension/sound/voices.js";
 
 const noise = (length, seed = 1) => Float32Array.from({ length }, () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5));
@@ -100,8 +101,6 @@ test("nothing from before a jump is used after it", async () => {
 
 test("plans suit the computer", () => {
   assert.equal(cleanest(1.2), null);
-  assert.equal(early(0.69, 0.0026, HOP * 128), true, "this laptop with some room");
-  assert.equal(early(0.02, 0.0053, HOP * 128), false, "a busy one");
   assert.equal(cleanest(0.3, 0.008), null);
   const { every, spare, finish, delay } = cleanest(0.5);
   assert.equal(every + AHEAD + FADE + spare + finish + LAG.clean, delay);
@@ -164,4 +163,47 @@ test("a voice with nothing behind it is recognised, and any doubt means there ma
   likely.now = 1;
   assert.equal(await run(0.1), 1, "the voice goes on");
   assert.equal(await run(0.1, { raw: true }), 0, "the big model had no time to look");
+});
+
+/**
+ * Quick mode on a computer that needs `load(second)` seconds for every second of sound, in made-up time.
+ * How much of the sound comes in time, and how long is the longest silence?
+ */
+async function busy(load, { seconds = 60, spare = 0 } = {}) {
+  const { delay } = QUICK.at(spare ? 0 : -1), good = new Set(), silent = () => new Float32Array(HOP);
+  let now = 0, next = 0; // samples
+  const arrive = () => { for (; (next + 1) * HOP <= now && next * HOP < seconds * RATE; next++) quick.add({ start: next * HOP, left: silent(), right: silent() }); };
+  const quick = new Quick({
+    delay, first: 0, clock: () => (now / RATE) * 1000, look: async () => {},
+    clean: async (left, right) => { now += HOP * load(now / RATE); arrive(); return [left, right]; },
+    out: (start) => { if (now <= start + delay) good.add(start / HOP); },
+  });
+  while (next * HOP < seconds * RATE) { now = Math.max(now, (next + 1) * HOP); arrive(); await quick.queue; }
+  let longest = 0, gap = 0;
+  const hops = Math.floor((seconds * RATE - delay) / HOP);
+  for (let i = 0; i < hops; i++) longest = Math.max(longest, (gap = good.has(i) ? 0 : gap + 1));
+  return { kept: [...good].filter((i) => i < hops).length / hops, longest: (longest * HOP) / RATE };
+}
+test("quick mode on a computer that can't quite keep up loses little, and is never silent for long", async () => {
+  for (const [load, least] of [[0.1, 1], [0.8, 1], [1.1, 0.85], [1.5, 0.5], [2, 0.35]]) {
+    const { kept, longest } = await busy(() => load);
+    assert.ok(kept >= least - 0.001, `${load}: only ${kept.toFixed(2)} came in time`);
+    assert.ok(longest < 0.6, `${load}: silent for ${longest.toFixed(2)} s`);
+  }
+});
+test("after a busy spell quick mode loses nothing more", async () => {
+  const { longest } = await busy((second) => (second > 10 && second < 20 ? 3 : 0.9));
+  assert.ok(longest < 1, `silent for ${longest.toFixed(2)} s`);
+  const { kept } = await busy((second) => (second > 10 && second < 10.02 ? 9 : 0.2), { spare: 1 }); // one hiccup
+  assert.ok(kept > 0.995, `${kept}`);
+});
+test("after a stall quick mode sees at once how late it is, and goes on with the newest sound", async () => {
+  const out = [], { delay } = QUICK.at(-1), hops = 5000; // a minute of sound, all at the door together
+  let cleaned = 0;
+  const quick = new Quick({ delay, first: 0, clean: async (left, right) => (cleaned++, [left, right]), out: (start) => out.push(start / HOP) });
+  const { port1, port2 } = new MessageChannel(), all = new Promise((done) => (port1.onmessage = ({ data }) => { const end = quick.add({ start: data * HOP, left: new Float32Array(HOP), right: new Float32Array(HOP) }); if (data === hops - 1) end.then(done); }));
+  for (let i = 0; i < hops; i++) port2.postMessage(i);
+  await all;
+  port1.close();
+  assert.ok(cleaned < hops / 4, `it cleaned ${cleaned} of ${hops} blocks nobody could hear any more`);
 });

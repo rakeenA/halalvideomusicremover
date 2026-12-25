@@ -13,6 +13,7 @@ export async function open({ extension, args = [], headless = false }) {
     `--user-data-dir=${profile}`, "--remote-debugging-pipe", "--enable-unsafe-extension-debugging",
     "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required",
     "--disable-features=CalculateNativeWinOcclusion", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
+    "--disable-audio-output", // silent for the room, while a captured tab is still heard
     "--window-size=1000,760", ...(headless ? ["--headless=new"] : ["--window-position=-2400,100"]), ...args, "about:blank",
   ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
   const waiting = new Map(), listeners = [];

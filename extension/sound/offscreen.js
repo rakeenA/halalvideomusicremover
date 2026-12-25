@@ -2,9 +2,7 @@
 //
 // While a tab is captured, Chrome itself no longer plays it. Only what we play is heard,
 // so whatever goes wrong here ends in silence and not in music.
-import { EVERY } from "./early.js";
-import { Pieces } from "./pieces.js";
-import { cleanest, early, QUICK } from "./plan.js";
+import { cleanest, QUICK } from "./plan.js";
 import { RATE } from "./voices.js";
 
 /** Chrome hands over a tab's sound about this long after its picture. Measured again in every session, if the page allows it. */
@@ -31,10 +29,10 @@ chrome.runtime.onConnect.addListener((port) => {
   else port.postMessage({ off: true });
 });
 
-async function start({ streamId, tabId, choice, quiet, pretend }) {
+async function start({ streamId, tabId, choice }) {
   session?.stop(session.tabId === tabId ? "again" : "moved");
   clearTimeout(idle);
-  const mine = (session = new Session(tabId, choice, quiet, pretend));
+  const mine = (session = new Session(tabId, choice));
   try {
     await mine.open(streamId);
   } catch (error) {
@@ -48,6 +46,9 @@ async function start({ streamId, tabId, choice, quiet, pretend }) {
 /** Minutes to wait before asking a computer that was too slow once more. */
 const PATIENCE = [0.75, 2, 5, 10];
 
+/** Seconds with holes in the sound after which the viewer is asked: wait, or turn it off? */
+const LONG = 15;
+
 /** Leave the browser itself some room. */
 const threads = (cores = navigator.hardwareConcurrency || 2) => Math.max(1, Math.min(6, cores <= 4 ? cores - 1 : cores - 2));
 
@@ -57,7 +58,6 @@ class Engine {
       if (data.ready) this.isReady(data.hop);
       if (data.ready) this.light = data.light;
       if (data.progress) session?.progress(data.progress);
-      if (data.earlyReady) session?.feedAgain();
     });
     this.ready = new Promise((yes, no) => { this.isReady = yes; this.isBroken = no; });
     this.ready.catch(() => {});
@@ -78,18 +78,15 @@ class Engine {
     session?.fail(why);
   }
   /** Loads the big model and times it. Resolves to the best plan for this computer, or null if it is too slow. */
-  cleanest(pretend) {
+  cleanest() {
     return (this.plan ??= new Promise((yes) => {
       this.timed = yes;
       this.large = this.hire("voices-worker.js", async ({ seconds }) => {
-        const hop = await this.ready;
-        this.speed = { window: seconds, hop };
-        this.early = early(seconds, hop, EVERY);
-        this.timed(cleanest(seconds, this.speed.hop));
+        this.timed(cleanest(seconds, await this.ready));
       });
       const wire = new MessageChannel();
       this.small.postMessage({ big: wire.port1 }, [wire.port1]);
-      this.large.postMessage({ port: wire.port2, threads: threads(), pretend }, [wire.port2]);
+      this.large.postMessage({ port: wire.port2, threads: threads() }, [wire.port2]);
     }));
   }
   timeAgain() {
@@ -101,11 +98,9 @@ class Engine {
 }
 
 class Session {
-  constructor(tabId, choice = "auto", quiet = false, pretend = false) {
-    // Both are for the tests. `quiet`: no sound reaches the loudspeaker. `pretend`: a stand-in for the
-    // big model answers at once, to check everything around it on a computer of any speed.
-    Object.assign(this, { tabId, choice, quiet, pretend, state: "loading", mode: null, plan: null, pages: new Map(), counts: { late: 0, played: 0 }, work: null });
-    this.behind = 0;
+  constructor(tabId, choice = "auto") {
+    Object.assign(this, { tabId, choice, state: "loading", mode: null, plan: null, pages: new Map(), counts: { late: 0, played: 0 }, work: null });
+    this.behind = this.loss = 0;
     this.patience = 0; // which of the quick plans
     this.volumes = [];
     this.heardPage = new Promise((yes) => (this.pageSpoke = yes));
@@ -120,8 +115,7 @@ class Session {
   /** After a failure, or a locked page left behind: start over on the sound we already hold. */
   async again() {
     this.context?.close();
-    this.pieces?.close();
-    Object.assign(this, { state: "loading", why: null, mode: null, plan: null, cleanest: null, pieces: null, place: null, preparing: false, slow: false, noEarly: false, resting: false, behind: 0, counts: { late: 0, played: 0 }, round: 0, work: null });
+    Object.assign(this, { state: "loading", why: null, mode: null, plan: null, cleanest: null, preparing: false, slow: false, resting: false, behind: 0, counts: { late: 0, played: 0 }, round: 0, work: null });
     this.update();
     await this.begin().catch((error) => this.fail(String(error?.message || error)));
   }
@@ -135,14 +129,12 @@ class Session {
     this.node.port.onmessage = ({ data }) => {
       if (data.count) this.count(data.count);
       if (data.blip) this.blip = this.heardAt(data.blip);
-      if (data.recording) this.recorded?.(data.recording);
     };
     this.node.onprocessorerror = () => this.fail("The sound player stopped.");
     const wire = new MessageChannel();
     engine.small.postMessage({ pipe: wire.port1 }, [wire.port1]);
     this.node.port.postMessage({ pipe: wire.port2 }, [wire.port2]);
-    this.volume = new GainNode(context, { gain: this.quiet ? 0 : 1 });
-    this.node.port.postMessage({ volume: this.volumes.at(-1)?.volume ?? 1 });
+    this.volume = new GainNode(context, { gain: 1 });
     context.createMediaStreamSource(this.stream).connect(this.node).connect(this.volume).connect(context.destination);
     await context.resume();
     // Let the page say what it is playing before choosing.
@@ -170,8 +162,10 @@ class Session {
         this.follow(message.facts.volume);
         this.decide();
       }
-      if (message.ahead) this.ahead(message.ahead);
-      if (message.listen) this.node?.port.postMessage({ listen: true });
+      if (message.listen) {
+        this.timed = true; // once is enough: a new page in this tab need not play it again
+        this.node?.port.postMessage({ listen: true });
+      }
       if (message.blip) this.measure(message.blip);
       // Sound from before the jump is still arriving; let it pass first.
       if (message.jumped && this.mode === "clean") setTimeout(() => (this.stopped || this.mode !== "clean" ? null : this.restart()), CAPTURE_LAG * 1000);
@@ -181,33 +175,30 @@ class Session {
         this.decide();
       }
       if (message.stop) this.stop("you");
+      if (message.wait) {
+        this.waiting = true; // asked once for each busy spell
+        this.notice(this.loss);
+      }
       if (message.retry) this.again();
       if (message.allow) this.tell("background", { allow: message.allow });
-      if (message.faster) this.tell("background", { faster: true });
     });
     this.update();
   }
   get facts() {
     const all = [...this.pages.values()].map((page) => page.facts);
     const any = (name) => all.some((facts) => facts[name]);
-    return Object.fromEntries(["playing", "media", "held", "feed", "locked", "loose", "early"].map((name) => [name, any(name)]));
+    return Object.fromEntries(["playing", "media", "held", "feed", "locked", "loose"].map((name) => [name, any(name)]));
   }
 
   /** Which mode fits what is on the page now? */
   async decide() {
     if (this.state !== "on" || this.stopped) return;
-    const { feed, locked, loose, playing, media, held, early } = this.facts;
+    const { feed, locked, loose, playing, media, held } = this.facts;
     if (locked) return this.end("locked");
     // Quick needs no wait: right for short videos one after another, and for pictures that cannot be held back.
     this.reason = this.choice === "quick" ? "chosen" : this.slow ? "slow" : feed ? "feed" : loose ? "loose" : null;
     // What plays without our seeing it (inside another site's frame, say) cannot be held back either.
     if (!this.reason && !playing && !(held && this.mode === "clean")) this.reason = "loose";
-    // The best of all: the page has loaded the sound already, so nobody has to wait for it.
-    if (early && !this.noEarly && engine.early && !["chosen", "feed"].includes(this.reason) && (playing || this.mode === "early")) {
-      this.reason = null;
-      this.rest(false);
-      return this.use((this.earlyPlan ??= { ...QUICK[1], mode: "early" }));
-    }
     this.rest(!this.reason && held && !playing);
     this.use(this.reason || !this.cleanest ? QUICK[this.patience] : this.cleanest);
     if (!this.reason && !this.cleanest) this.prepare();
@@ -217,7 +208,7 @@ class Session {
     if (this.preparing) return;
     this.preparing = true;
     this.update();
-    this.cleanest = await engine.cleanest(this.pretend);
+    this.cleanest = await engine.cleanest();
     if (this.stopped) return;
     this.preparing = false;
     this.slow = !this.cleanest;
@@ -231,11 +222,16 @@ class Session {
     this.tries = (this.tries ?? 0) + 1;
     this.trying = setTimeout(async () => {
       if (this.stopped || !engine) return;
+      if (this.busy) {
+        // Not now: timing the big model would take what little is left.
+        this.trying = null;
+        this.tries--;
+        return this.tryLater();
+      }
       this.cleanest = await engine.timeAgain();
       this.trying = null;
       if (this.stopped) return;
       this.slow = !this.cleanest;
-      this.noEarly = false;
       this.slow ? this.tryLater() : this.decide();
     }, minutes * 60000);
   }
@@ -271,7 +267,6 @@ class Session {
     }
   }
 
-  /** What a page has loaded, and where its video is. */
   /** When a sample that reaches us at `time` of our clock would leave the loudspeaker, on the clock all pages share. */
   heardAt(time) {
     const { contextTime, performanceTime } = this.context.getOutputTimestamp();
@@ -284,42 +279,16 @@ class Session {
     this.lag = lag;
     this.update();
   }
-  feedAgain() {
-    if (this.mode !== "early" || !this.pieces) return;
-    if (this.place) this.ahead(this.place);
-    this.pieces.again();
-  }
-  ahead({ fresh, media, at, still, end, ...piece }) {
-    if (fresh) {
-      this.pieces?.close();
-      this.pieces = new Pieces(
-        (start, left, right) => this.mode === "early" ? engine?.small.postMessage({ early: { sound: { start, left, right } } }, [left.buffer, right.buffer]) : null,
-        (why) => { console.info(`not cleaning ahead: ${why}`); this.noEarly = true; this.decide(); },
-      );
-      this.noEarly = false;
-      if (this.mode === "early") this.restart();
-      return;
-    }
-    if (piece.stream) return this.pieces?.take(piece);
-    if (!this.pieces) return;
-    this.place = { media, at, still, end };
-    this.pieces.at(media);
-    if (this.mode !== "early") return;
-    const { contextTime, performanceTime } = this.context.getOutputTimestamp();
-    this.node.port.postMessage({ place: { media: media * RATE, still, time: contextTime + (at - performance.timeOrigin - performanceTime) / 1000 } });
-    engine.small.postMessage({ early: { at: Math.round(media * RATE), end: Math.round(end * RATE) } });
-  }
-
   /** Once a second: did cleaned sound keep arriving too late? Then allow it more time. */
   count(counts) {
     const late = counts.late - this.counts.late, played = counts.played - this.counts.played;
     this.counts = counts;
-    if (["early", "clean"].includes(this.mode) && this.state !== "failed" && played > RATE / 2) {
+    if (played > 0) this.notice(late / played);
+    if (this.mode === "clean" && this.state !== "failed" && played > RATE / 2) {
       // Holes for a few seconds in a row: this computer can't keep this up now, so step down.
       this.holes = late > played * 0.2 ? (this.holes ?? 0) + 1 : 0;
-      if (this.holes < (this.mode === "early" ? 5 : 3)) return;
+      if (this.holes < 3) return;
       this.holes = 0;
-      if (this.mode === "early") this.noEarly = true;
       this.slow = true;
       this.patience = QUICK.length - 1; // no time to find out how little delay will do
       this.tryLater();
@@ -333,17 +302,30 @@ class Session {
     this.decide();
   }
 
+  /** Holes in the sound? Say so, instead of "music removed" over a silence. `lost` is the share of the last second. */
+  notice(lost) {
+    this.loss += (lost - this.loss) * 0.25;
+    this.fine = lost < 0.05 ? (this.fine ?? 0) + 1 : 0;
+    if (this.fine >= 2) this.loss = 0;
+    const now = performance.now(), holey = this.loss > (this.busySince ? 0.1 : 0.3);
+    if (!holey) this.busySince = this.waiting = null;
+    else this.busySince ??= now;
+    const busy = !holey ? null : !this.waiting && now - this.busySince > LONG * 1000 ? "long" : "now";
+    if (busy === this.busy) return;
+    this.busy = busy;
+    this.update();
+  }
+
   /** The page's own volume is already in the sound on its way, only late. Make a change count at once. */
   follow(volume) {
     if (volume == null || volume === this.volumes.at(-1)?.volume) return;
     this.volumes.push({ volume, at: performance.now() });
-    this.node?.port.postMessage({ volume }); // for sound that did not come through the page
     const apply = () => {
-      if (this.stopped || !this.volume || this.quiet) return;
+      if (this.stopped || !this.volume) return;
       const then = performance.now() - ((this.plan?.delay ?? 0) / RATE + CAPTURE_LAG) * 1000;
       while (this.volumes.length > 1 && this.volumes[1].at <= then) this.volumes.shift();
       const now = this.volumes.at(-1).volume, was = this.volumes[0].volume;
-      this.volume.gain.setTargetAtTime(this.mode !== "early" && was > 0.01 ? Math.min(4, now / was) : 1, this.context.currentTime, 0.015);
+      this.volume.gain.setTargetAtTime(was > 0.01 ? Math.min(4, now / was) : 1, this.context.currentTime, 0.015);
     };
     apply();
     setTimeout(apply, ((this.plan?.delay ?? 0) / RATE + CAPTURE_LAG) * 1000 + 20);
@@ -352,7 +334,7 @@ class Session {
   // ---- telling people ----
   status() {
     const { state, mode, choice, reason, preparing, tabId, why, resting } = this;
-    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1 && !this.facts.early, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: this.lag ?? CAPTURE_LAG + (this.context?.outputLatency ?? 0), measured: !!this.lag, late: this.counts.late / RATE, played: this.counts.played / RATE, early: (this.counts.early ?? 0) / RATE, work: this.work, speed: engine?.speed, light: !!engine?.light };
+    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: this.lag ?? CAPTURE_LAG + (this.context?.outputLatency ?? 0), timed: !!this.timed, measured: !!this.lag, late: this.counts.late / RATE, played: this.counts.played / RATE, work: this.work, busy: this.busy ?? null, light: !!engine?.light };
   }
   update() {
     const status = this.status();
@@ -379,7 +361,6 @@ class Session {
   stop(by) {
     if (this.stopped) return;
     this.stopped = true;
-    this.pieces?.close();
     clearTimeout(this.restTimer);
     clearTimeout(this.trying);
     const message = { off: true, by, back: by === "you" && this.mode === "clean" ? this.plan.delay / RATE : 0 };
@@ -395,11 +376,3 @@ class Session {
     idle = setTimeout(() => (session ? null : window.close()), IDLE_MINUTES * 60000);
   }
 }
-
-// Used by the tests, which run without a loudspeaker.
-globalThis.tests = {
-  get session() { return session; },
-  breakEngine() { engine.broke("broken on purpose"); },
-  record() { session.node.port.postMessage({ record: true }); },
-  take() { return new Promise((done) => { session.recorded = done; session.node.port.postMessage({ giveRecording: true }); }); },
-};

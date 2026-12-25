@@ -1,4 +1,8 @@
-# What this extension is built on
+# Whose work this is
+
+Halal Music Remover. Copyright (C) 2026 [rakeenA](https://github.com/rakeenA). Our own code is under GPL-3.0; the full text is in `LICENSE`. The source is at [rakeenA/halalvideomusicremover](https://github.com/rakeenA/halalvideomusicremover).
+
+The parts below are other people's work and keep their own licences.
 
 | Part | Made by | Licence | Where from |
 | --- | --- | --- | --- |
@@ -6,9 +10,11 @@
 | FastEnhancer S, the speech model (`models/speech.onnx`) | AHN Sung Hwan | MIT for the code; see below for the weights | [aask1357/fastenhancer](https://github.com/aask1357/fastenhancer), release `onnx-48khz-v1` |
 | FastEnhancer T, the light speech model (`models/speech-light.onnx`) | the same | the same | the same |
 | Silero VAD v6, the voice detector (`models/voice-or-not.onnx`) | Silero Team | MIT | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) |
-| ONNX Runtime Web 1.31.1 (`vendor/`) | Microsoft | MIT | [npm](https://www.npmjs.com/package/onnxruntime-web/v/1.31.1) |
+| ONNX Runtime Web 1.31.1 (`vendor/`) | Microsoft | MIT, and those of the parts inside it | [npm](https://www.npmjs.com/package/onnxruntime-web/v/1.31.1) |
 
-**What was changed.** SCNet was exported again for a two-second window, with only its voice output, and its LSTM and matrix weights stored in 8 bits (`spike/export_scnet.py`, `spike/quantize.py`). The others are unchanged.
+**Inside ONNX Runtime** are parts by others, such as Eigen, protobuf, Abseil and FlatBuffers. Their notices, as Microsoft publishes them with version 1.31.1, are in `licences/ONNX-Runtime-ThirdPartyNotices.txt` in the extension's folder.
+
+**What was changed.** SCNet was exported again for a two-second window, with only its voice output, and its LSTM and matrix weights stored in 8 bits (`spike/export_scnet.py` and `spike/quantize.py` in the source). The others are unchanged.
 
 **About the weights.** Code licences don't always settle what applies to trained weights:
 - The author of SCNet [confirms](https://github.com/starrytong/SCNet/issues/35#issuecomment-4999873539) that its weights are MIT. They were trained on MUSDB18-HQ, a data set licensed for educational use.

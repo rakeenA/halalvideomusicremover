@@ -1,5 +1,5 @@
 // The button. Starts and stops cleaning a tab, and keeps the button's face true.
-const PAGE = ["page/still.js", "page/captions.js", "page/ahead.js", "page/hold.js", "page/pill.js", "page/page.js"];
+const PAGE = ["page/still.js", "page/captions.js", "page/hold.js", "page/pill.js", "page/page.js"];
 
 const FACE = {
   loading: ["…", "#5b6b63", "Getting ready"],
@@ -72,7 +72,7 @@ async function begin(tab, mine) {
     await openSound();
     const { choice } = await chrome.storage.local.get({ choice: "auto" });
     if (mine.cancelled) return;
-    const started = sound({ do: "start", streamId, tabId: tab.id, choice, quiet: globalThis.quiet, pretend: globalThis.pretend });
+    const started = sound({ do: "start", streamId, tabId: tab.id, choice });
     await addToPage(tab.id);
     await started;
     if (mine.cancelled) return await sound({ do: "stop" });
@@ -124,9 +124,28 @@ async function sorry(tab, error) {
   await chrome.windows.create({ url: chrome.runtime.getURL(page), type: "popup", width: 460, height: 340 }).catch(() => {});
 }
 
-chrome.action.onClicked.addListener((tab) => {
-  globalThis.outcome = toggle(tab).then(() => ({ ok: true }), (error) => ({ error: String(error?.stack || error) }));
-});
+// ---- ask first ----
+/** Nothing is captured, and no page is touched, before the viewer has read what the extension uses and agreed to it. */
+async function clicked(tab) {
+  const { agreed } = await chrome.storage.local.get("agreed");
+  return agreed === true ? toggle(tab) : welcome(tab);
+}
+let welcoming = null;
+/** The page that explains and asks. One is enough: if it is open already, go there. */
+function welcome(tab) {
+  return (welcoming ??= (async () => {
+    const url = chrome.runtime.getURL("pages/welcome.html");
+    const [open] = (await chrome.runtime.getContexts({ contextTypes: ["TAB"] })).filter((page) => page.documentUrl?.startsWith(url));
+    if (open) {
+      await chrome.windows.update(open.windowId, { focused: true });
+      return void (await chrome.tabs.update(open.tabId, { active: true }));
+    }
+    // Opened from the video's tab, so that closing it leads back there. Not possible from a private window.
+    await chrome.tabs.create({ url, openerTabId: tab?.id }).catch(() => chrome.tabs.create({ url }));
+  })().finally(() => (welcoming = null)));
+}
+chrome.runtime.onInstalled.addListener(({ reason }) => { if (reason === "install") welcome(); });
+chrome.action.onClicked.addListener((tab) => void clicked(tab).catch(console.error));
 
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.to !== "background") return;
@@ -145,8 +164,6 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     else mute(tabId, by);
   }
   if (allow) chrome.windows.create({ url: chrome.runtime.getURL(`pages/allow.html?tab=${tabId}&sites=${encodeURIComponent(allow.join(" "))}`), type: "popup", width: 460, height: 420 });
-  if (message.faster) chrome.tabs.get(tabId).then((tab) => chrome.windows.create({ url: chrome.runtime.getURL(`pages/faster.html?tab=${tabId}&site=${encodeURIComponent(new URL(tab.url).origin)}`), type: "popup", width: 460, height: 420 }));
-  if (message.tapSite) addSite(message.tapSite).then(() => chrome.tabs.reload(tabId));
   if (message.allowed) addToPage(tabId);
 });
 
@@ -185,21 +202,6 @@ chrome.runtime.onConnect.addListener((port) => {
     await mute(cleaning, "lost");
   });
 });
-
-// ---- "no wait", site by site ----
-let sites = Promise.resolve();
-/** Listen, from the start of a page, to the sound it loads: only on sites the viewer chose for this. */
-function addSite(site) {
-  return (sites = sites.catch(() => {}).then(async () => {
-    const { noWait = [] } = await chrome.storage.local.get("noWait");
-    const all = site ? [...new Set([...noWait, site])] : noWait, allowed = [];
-    for (const one of all) if (await chrome.permissions.contains({ origins: [`${one}/*`] })) allowed.push(one);
-    await chrome.storage.local.set({ noWait: allowed });
-    await chrome.scripting.unregisterContentScripts({ ids: ["tap"] }).catch(() => {});
-    if (allowed.length) await chrome.scripting.registerContentScripts([{ id: "tap", matches: allowed.map((one) => `${one}/*`), js: ["page/tap.js"], world: "MAIN", runAt: "document_start", allFrames: true }]);
-  }));
-}
-chrome.permissions.onRemoved.addListener(() => addSite());
 
 // The page changed under us: the sound is still captured, so put the picture part back.
 chrome.tabs.onUpdated.addListener(async (tabId, change) => {

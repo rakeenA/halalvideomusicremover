@@ -1,10 +1,14 @@
 // One Chrome with the extension, one page, and plain questions about what a viewer would see and hear.
 import { open, serve, sleep } from "./browser.mjs";
+import { rig } from "./rig.mjs";
 export { sleep };
 
-export async function stage(roots = {}, { pretend = !!process.env.PRETEND } = {}) {
+export async function stage(roots = {}, { pretend = !!process.env.PRETEND, extension = "extension" } = {}) {
   const web = await serve({ "/pages/": "test/pages", "/shorts/": "test/pages", "/media/": "test/browser/media", ...roots });
-  const chrome = await open({ extension: "extension", headless: !process.env.SHOW, args: ["--disable-audio-output"] });
+  const copy = rig(extension, { pretend });
+  const chrome = await open({ extension: copy.folder, headless: !process.env.SHOW });
+  const worker = () => chrome.attach((target) => target.type === "service_worker" && target.url.includes(chrome.extensionId));
+  await (await worker()).run("chrome.storage.local.set({ agreed: true })"); // one test takes this back
   const errors = [], told = new Set();
   let tabs = 0;
   chrome.on((message) => {
@@ -29,7 +33,7 @@ export async function stage(roots = {}, { pretend = !!process.env.PRETEND } = {}
   };
   const status = async () => (await sound()).run("tests.session?.status() ?? null");
   return {
-    web, chrome, errors, until, status, sound,
+    web, chrome, errors, until, status, sound, worker,
     async show(path, { ready = true } = {}) {
       // Every tab its own address, so that the right one gets clicked.
       if (path.startsWith("/")) path += `${path.includes("?") ? "&" : "?"}tab=${++tabs}`;
@@ -41,8 +45,6 @@ export async function stage(roots = {}, { pretend = !!process.env.PRETEND } = {}
       return page;
     },
     async press(page) {
-      const worker = await chrome.attach((target) => target.type === "service_worker" && target.url.includes(chrome.extensionId));
-      await worker.run(`globalThis.quiet = true; globalThis.pretend = ${pretend}`);
       await chrome.send("Target.activateTarget", { targetId: page.id }); // people click in the tab they see
       const answer = await chrome.press(page.id);
       await chrome.fullSpeed().catch(() => {});
@@ -50,8 +52,6 @@ export async function stage(roots = {}, { pretend = !!process.env.PRETEND } = {}
     },
     /** A nervous double click: the second lands before the first has done anything. */
     async pressTwice(page) {
-      const worker = await chrome.attach((target) => target.type === "service_worker" && target.url.includes(chrome.extensionId));
-      await worker.run(`globalThis.quiet = true; globalThis.pretend = ${pretend}`);
       await chrome.send("Target.activateTarget", { targetId: page.id });
       const all = await chrome.targets(), { url } = all.find((target) => target.targetId === page.id), tab = all.find((target) => target.type === "tab" && target.url === url);
       const click = () => chrome.send("Extensions.triggerAction", { id: chrome.extensionId, targetId: tab.targetId });
@@ -80,6 +80,7 @@ export async function stage(roots = {}, { pretend = !!process.env.PRETEND } = {}
       clearInterval(keep);
       await chrome.close();
       web.close();
+      copy.remove();
     },
   };
 }

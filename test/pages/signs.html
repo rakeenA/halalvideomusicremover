@@ -7,7 +7,7 @@ const states = Object.keys(musicRemover.Pill.TEXT);
 states.forEach((key, i) => {
   for (const open of [false, true]) {
     const pill = new musicRemover.Pill(console.log);
-    pill.say(key, { delay: 2.9, allow: key === "embed", faster: key === "clean" });
+    pill.say(key, { delay: 2.9, allow: key === "embed" });
     pill.open(open || pill.pill.classList.contains("open"));
     pill.wake(1e9);
     pill.sit({ left: 12 + (i % 3) * 320, top: (open ? 60 : 0) + Math.floor(i / 3) * 240 });

@@ -5,10 +5,11 @@
     preparing: ["Getting ready…", "Loading the voice model. No music gets through while you wait."],
     wait: ["Starting…", "The picture waits so it matches the voices."],
     clean: ["Music removed", "Cleanest voices. Picture and sound run about {delay} seconds late, together."],
-    early: ["Music removed", "Cleanest voices, with no wait: this page loads its sound ahead of time."],
     quick: ["Music removed", "Quick mode: almost no wait, voices a little less clear."],
     feed: ["Music removed", "Quick mode, because short videos follow one another here."],
     slow: ["Music removed", "Quick mode, because this computer is too busy or too slow for the cleanest voices."],
+    busy: ["Your computer is busy, catching up", "Some of the sound is missing for now. No music gets through. Closing other programs or tabs helps."],
+    stuck: ["Your computer is too busy", "Some of the sound has been missing for a while. You can wait until the computer has more room, or turn this off. Then the page's own sound comes back, music included."],
     loose: ["Music removed", "Quick mode, because this video's picture can't be held back."],
     muted: ["Video is muted", "Turn its sound on to hear the voices, without the music."],
     embed: ["Music removed", "This video sits inside another site's player. Allow it once to get the cleanest voices here."],
@@ -25,7 +26,7 @@
       .bad .dot { background: #f0a27c }
       @keyframes turn { to { rotate: 1turn } }
       @media (prefers-reduced-motion: reduce) { .busy .dot { animation-duration: 3s } .pill { transition: none } }
-      .name { margin-right: 6px } .top { white-space: nowrap }
+      .name { margin-right: 6px } .top { white-space: nowrap } .long { max-width: 360px } .long .note { max-width: 300px }
       button { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; border-radius: 12px; padding: 4px 11px; background: #ffffff1f }
       button:hover { background: #ffffff33 } button:active { background: #ffffff26 }
       button:focus-visible { outline: 2px solid #9be0bd; outline-offset: 1px }
@@ -55,13 +56,14 @@
       make("div", { class: "more" },
         make("p", { class: "note" }),
         make("div", { class: "row modes" }, button("choice", "Automatic", { "data-choice": "auto" }), button("choice", "Always quick", { "data-choice": "quick" })),
-        make("div", { class: "row acts" }, button("allow", "Allow"), button("faster", "No wait on this site"), button("retry", "Try again")))));
+        make("div", { class: "row acts" }, button("allow", "Allow"), button("retry", "Try again"), button("wait", "Keep waiting"), button("leave", "Turn off")))));
     this.$ = (name) => root.querySelector(name);
     this.pill = this.$(".pill");
     this.$(".off").onclick = () => act({ stop: true });
     this.$(".retry").onclick = () => act({ retry: true });
+    this.$(".leave").onclick = () => act({ stop: true });
+    this.$(".wait").onclick = () => act({ wait: true });
     this.$(".allow").onclick = () => act({ allow: true });
-    this.$(".faster").onclick = () => act({ faster: true });
     this.$(".info").onclick = () => this.open(!this.pill.classList.contains("open"));
     for (const button of root.querySelectorAll("[data-choice]")) button.onclick = () => act({ choice: button.dataset.choice });
     // Clicks here are not meant for the player underneath.
@@ -84,22 +86,25 @@
     this.$(".info").setAttribute("aria-expanded", on);
     this.$(".info").textContent = on ? "Less" : "More";
   }
-  say(key, { delay = 0, choice = "auto", allow = false, faster = false } = {}) {
-    const bad = key === "failed" || key === "locked", busy = ["loading", "preparing", "wait"].includes(key);
+  say(key, { delay = 0, choice = "auto", allow = false } = {}) {
+    const bad = key === "failed" || key === "locked", stuck = key === "stuck", holey = key === "busy" || stuck, busy = ["loading", "preparing", "wait"].includes(key);
     const [name, note] = Pill.TEXT[key];
     this.$(".name").textContent = name;
     this.$(".note").textContent = note.replace("{delay}", Math.round(delay));
-    this.pill.classList.toggle("bad", bad);
+    this.pill.classList.toggle("bad", bad || holey);
     this.pill.classList.toggle("busy", busy);
-    this.$(".modes").hidden = bad || busy;
+    this.pill.classList.toggle("long", holey);
+    this.$(".modes").hidden = bad || busy || holey;
     this.$(".retry").hidden = key !== "failed";
     this.$(".allow").hidden = !allow;
-    this.$(".faster").hidden = !faster;
-    this.$(".acts").hidden = !allow && !faster && key !== "failed";
-    this.$(".info").hidden = bad;
-    if (bad) this.pill.classList.add("open");
+    for (const name of [".wait", ".leave"]) this.$(name).hidden = !stuck;
+    this.$(".off").hidden = stuck;
+    this.$(".acts").hidden = !allow && !stuck && key !== "failed";
+    this.$(".info").hidden = bad || stuck;
+    if (bad || stuck) this.pill.classList.add("open");
+    else if (this.key === "stuck") this.open(false);
     for (const button of this.root.querySelectorAll("[data-choice]")) button.setAttribute("aria-pressed", (button.dataset.choice === "quick") === (choice === "quick"));
-    this.steady = bad || busy;
+    this.steady = bad || busy || holey;
     if (key !== this.key) this.wake(4000);
     this.key = key;
   }
