@@ -13,7 +13,7 @@ the tab ──sound──▶ worklet ──▶ worker: SCNet, then FastEnhancer 
 
 **No wait.** Streaming players hand their sound to the browser in pieces, well ahead of time. Where the viewer allowed it, [tap.js](../extension/page/tap.js) sees those pieces as the page passes them on. [containers.js](../extension/sound/containers.js) finds the pieces and their times in the MP4 or WebM stream, the browser decodes them, and [early.js](../extension/sound/early.js) cleans up to eight seconds ahead. The worklet then plays each sample when the video gets there, following the video's own frame times. Until the early sound is ready, and wherever it has a hole, quick mode's live sound fills in. Locked (encrypted) sound can't be decoded this way, and we don't try.
 
-**When the computer is busy.** Before each slice, the worker checks whether SCNet would finish in time. If not, FastEnhancer alone cleans that slice, without the 20 dB limit. If this keeps happening, the extension moves to quick mode and says so.
+**When the computer is busy.** Before each slice, the worker checks whether SCNet would finish in time. If not, FastEnhancer alone cleans that slice, without the 20 dB limit. If this keeps happening, or the sound has holes for a few seconds, the extension moves to quick mode, says so, and times the computer again later.
 
 **How long the delay is.** At the start, the worker times SCNet on this computer and picks the shortest plan it can keep ([plan.js](../extension/sound/plan.js)). If even the longest won't do, it uses quick mode: FastEnhancer alone, about 0.07 seconds behind.
 

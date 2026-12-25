@@ -49,7 +49,7 @@ Fourteen 30-second clips, eight in English and six in South Asian languages, wit
 
 Music left: -20 dB means a hundredth of its energy remains. Voice clarity (ESTOI) runs from 0 to 1.
 
-Cleanest keeps voices much clearer. Quick is about level with NoMusic. On a very slow or busy computer Quick falls back to a lighter model, and there NoMusic does better. These are files, not live recordings. For Cleanest, the big model ran in Python, the way the extension runs it but hearing 0.3 seconds ahead instead of 0.2; the last steps, and all of Quick, are the extension's own code. Several clips share the same music, so this is fewer than fourteen different pieces.
+Cleanest keeps voices much clearer. Quick is about level with NoMusic. On a very slow or busy computer Quick falls back to a lighter model, and there NoMusic does better. These are files. Three clips recorded live in Chrome with the cleanest mode, on a laptop with an Intel i5-13420H, matched their file scores to within 0.6 dB, with no gaps and 3.1 seconds of delay. For Cleanest, the big model ran in Python, the way the extension runs it but hearing 0.3 seconds ahead instead of 0.2; the last steps, and all of Quick, are the extension's own code. Several clips share the same music, so this is fewer than fourteen different pieces.
 
 ## What it can't do
 
