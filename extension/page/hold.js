@@ -40,9 +40,8 @@
     this.budget = ((navigator.deviceMemory ?? 8) <= 4 ? 180e6 : 380e6) / 4 / Math.max(0.5, delay + this.lag);
   }
   run(playing) {
-    clearTimeout(this.timer);
     this.taken.run(playing);
-    this.timer = setTimeout(() => this.played.run(playing), this.lag * 1000);
+    setTimeout(() => this.played.run(playing), this.lag * 1000); // every stop and start, however short
   }
   /** Not every "seek" is a jump: a video may loop, or its player may hop over a tiny hole. */
   continues() {
@@ -57,6 +56,7 @@
   flush() {
     for (const slot of this.queue) slot.close();
     this.queue = [];
+    this.captions.clear();
     this.fresh = true;
     if (!this.video.paused) this.onWait?.(this.hold / 1000);
   }
@@ -172,7 +172,6 @@
     this.stopped = true;
     this.listen.abort();
     this.watcher.disconnect();
-    clearTimeout(this.timer);
     clearTimeout(this.cover);
     for (const slot of this.queue) slot.close();
     this.captions.stop();

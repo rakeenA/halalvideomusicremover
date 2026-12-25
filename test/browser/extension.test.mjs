@@ -216,4 +216,54 @@ test("if the engine breaks, the tab stays silent", { timeout: 60000 }, async () 
   await off();
 });
 
+test("trying again after a failure keeps hold of the tab all the while", { timeout: 60000 }, async () => {
+  await begin("/pages/video.html");
+  const sound = await s.sound();
+  await sound.run("window.track = tests.session.stream.getAudioTracks()[0]; tests.breakEngine()");
+  await s.until("failure", async () => (await s.status()).state === "failed", 8000);
+  await sound.run("tests.session.again(); 1");
+  await s.playing();
+  assert.equal(await sound.run("track.readyState === 'live' && track === tests.session.stream.getAudioTracks()[0]"), true);
+  s.errors.length = 0;
+  await off();
+});
+
+test("a second click while it is starting turns it off again, completely", { timeout: 60000 }, async () => {
+  page = await s.show("/pages/video.html");
+  await page.run("v.muted = true; v.play(); 1");
+  await Promise.all([s.press(page), sleep(30).then(() => s.press(page))]);
+  await sleep(1500);
+  if (await s.status()) await off();
+  assert.equal(await page.run("v.paused"), false, "the video was left paused");
+  await click(); // refused by Chrome if anything still held the tab
+  await s.playing();
+  await off();
+});
+
+test("a new address in the same page changes nothing", { timeout: 60000 }, async () => {
+  await begin("/pages/video.html", mode);
+  await sleep(1000);
+  const before = await s.status();
+  await page.run('history.pushState({}, "", "?another"); history.replaceState({}, "", "?third"); location.hash = "part"');
+  await sleep(2000);
+  assert.equal((await s.status()).round, before.round, "it started over");
+  await off();
+});
+
+test("moving to a second tab leaves the first one paused and muted", { timeout: 90000 }, async () => {
+  await begin("/pages/video.html");
+  const first = page;
+  await begin("/pages/video.html?second");
+  await s.until("the first tab to be quiet", () => first.run("v.paused"));
+  const worker = await s.chrome.attach((target) => target.type === "service_worker" && target.url.includes(s.chrome.extensionId));
+  assert.equal((await worker.run('chrome.tabs.query({}).then((tabs) => tabs.filter((tab) => tab.mutedInfo.muted).length)')), 1);
+  await off();
+  page = first;
+  await page.run("v.muted = true; v.play(); 1");
+  await click();
+  await s.playing();
+  await s.until("its sound to be allowed again", () => worker.run('chrome.tabs.query({}).then((tabs) => tabs.every((tab) => !tab.mutedInfo.muted))'));
+  await off();
+});
+
 test("nothing went wrong unseen", () => assert.deepEqual(s.errors, []));

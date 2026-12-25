@@ -21,6 +21,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   answer(message).then((value) => reply({ value }), (error) => reply({ error: String(error?.message || error) }));
   return true;
 });
+// If this page is ever torn down, the background sees this line go dead and mutes the tab.
+(function line() {
+  chrome.runtime.connect({ name: "sound" }).onDisconnect.addListener(() => setTimeout(line, 50));
+})();
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "page") return;
   if (session?.tabId === port.sender.tab?.id) session.join(port);
@@ -30,11 +34,13 @@ chrome.runtime.onConnect.addListener((port) => {
 async function start({ streamId, tabId, choice, quiet }) {
   session?.stop("moved");
   clearTimeout(idle);
-  session = new Session(tabId, choice, quiet);
+  const mine = (session = new Session(tabId, choice, quiet));
   try {
-    await session.open(streamId);
+    await mine.open(streamId);
   } catch (error) {
-    session?.stop("failed");
+    // Once the tab is ours, a failure must not give its music back: stay, silent, and say so.
+    if (mine.stream) return mine.fail(String(error?.message || error));
+    mine.stop("failed");
     throw error;
   }
 }
@@ -92,8 +98,21 @@ class Session {
     this.heardPage = new Promise((yes) => (this.pageSpoke = yes));
   }
   async open(streamId) {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId } } });
-    this.stream.getAudioTracks()[0].onended = () => this.stop("closed");
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId } } });
+    if (this.stopped) return stream.getTracks().forEach((track) => track.stop()); // turned off meanwhile
+    this.stream = stream;
+    stream.getAudioTracks()[0].onended = () => this.stop("closed");
+    await this.begin();
+  }
+  /** After a failure, or a locked page left behind: start over on the sound we already hold. */
+  async again() {
+    this.context?.close();
+    this.pieces?.close();
+    Object.assign(this, { state: "loading", why: null, mode: null, plan: null, cleanest: null, pieces: null, place: null, preparing: false, slow: false, noEarly: false, resting: false, behind: 0, counts: { late: 0, played: 0 }, round: 0, work: null });
+    this.update();
+    await this.begin().catch((error) => this.fail(String(error?.message || error)));
+  }
+  async begin() {
     engine ??= new Engine();
     await engine.ready;
     if (this.stopped) return;
@@ -109,6 +128,7 @@ class Session {
     engine.small.postMessage({ pipe: wire.port1 }, [wire.port1]);
     this.node.port.postMessage({ pipe: wire.port2 }, [wire.port2]);
     this.volume = new GainNode(context, { gain: this.quiet ? 0 : 1 });
+    this.node.port.postMessage({ volume: this.volumes.at(-1)?.volume ?? 1 });
     context.createMediaStreamSource(this.stream).connect(this.node).connect(this.volume).connect(context.destination);
     await context.resume();
     // Let the page say what it is playing before choosing.
@@ -122,6 +142,7 @@ class Session {
   join(port) {
     const key = port.sender.frameId ?? 0;
     this.pages.set(key, { port, facts: {} });
+    if (this.state === "locked" && key === 0) this.again(); // a new page: maybe this one isn't
     port.onDisconnect.addListener(() => {
       if (this.pages.get(key)?.port === port) this.pages.delete(key);
       if (!this.stopped) this.decide();
@@ -144,7 +165,7 @@ class Session {
         this.decide();
       }
       if (message.stop) this.stop("you");
-      if (message.retry) this.tell("background", { retry: true });
+      if (message.retry) this.again();
       if (message.allow) this.tell("background", { allow: true });
       if (message.faster) this.tell("background", { faster: true });
     });
@@ -260,12 +281,13 @@ class Session {
   follow(volume) {
     if (volume == null || volume === this.volumes.at(-1)?.volume) return;
     this.volumes.push({ volume, at: performance.now() });
+    this.node?.port.postMessage({ volume }); // for sound that did not come through the page
     const apply = () => {
       if (this.stopped || !this.volume || this.quiet) return;
       const then = performance.now() - ((this.plan?.delay ?? 0) / RATE + CAPTURE_LAG) * 1000;
       while (this.volumes.length > 1 && this.volumes[1].at <= then) this.volumes.shift();
       const now = this.volumes.at(-1).volume, was = this.volumes[0].volume;
-      this.volume.gain.setTargetAtTime(was > 0.01 ? Math.min(4, now / was) : 1, this.context.currentTime, 0.015);
+      this.volume.gain.setTargetAtTime(this.mode !== "early" && was > 0.01 ? Math.min(4, now / was) : 1, this.context.currentTime, 0.015);
     };
     apply();
     setTimeout(apply, ((this.plan?.delay ?? 0) / RATE + CAPTURE_LAG) * 1000 + 20);
@@ -310,7 +332,7 @@ class Session {
     setTimeout(() => {
       this.stream?.getTracks().forEach((track) => track.stop());
       this.context?.close();
-    }, by === "moved" ? 150 : 0);
+    }, by === "moved" ? 400 : 0);
     if (session === this) session = null;
     clearTimeout(idle);
     idle = setTimeout(() => (session ? null : window.close()), IDLE_MINUTES * 60000);

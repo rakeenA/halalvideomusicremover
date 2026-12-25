@@ -32,6 +32,8 @@ export class Pieces {
   }
   at(seconds) {
     this.position = seconds;
+    // Far behind the viewer: forget. If they go that far back, live sound takes over.
+    if (this.pieces[0]?.from < seconds - 1200) this.pieces = this.pieces.filter((piece) => piece.from > seconds - 900);
     this.work();
   }
   async work() {
@@ -47,8 +49,6 @@ export class Pieces {
     } finally {
       this.busy = false;
     }
-    // Far behind the viewer: forget. The page still has it if they go back.
-    if (this.pieces.length > 600) this.pieces = this.pieces.filter((piece) => piece.from > this.position - 600);
   }
   async decode({ header, data, time, from, before }) {
     // The piece before warms the decoder up, so there is no seam between them.

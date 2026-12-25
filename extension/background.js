@@ -6,6 +6,7 @@ const FACE = {
   preparing: ["…", "#5b6b63", "Getting ready"],
   on: ["ON", "#1c7a4f", "Music is being removed. Click to stop."],
   failed: ["!", "#a3401f", "Something went wrong, so this tab is silent. Click to turn off."],
+  muted: ["!", "#a3401f", "Muted, so its music doesn't come back. Click to clean this tab again."],
   locked: ["!", "#a3401f", "This site locks its video, so it cannot be cleaned. Click to turn off."],
 };
 const REST = "Take the music out of this tab";
@@ -52,6 +53,8 @@ async function begin(tab) {
     const started = sound({ do: "start", streamId, tabId: tab.id, choice, quiet: globalThis.quiet });
     await addToPage(tab.id);
     await started;
+    // Muted by us when cleaning ended without being asked to? It is in good hands again.
+    await unmute(tab.id);
   } catch (error) {
     console.error(error);
     const status = (await hasSound()) ? await sound({ do: "status" }).catch(() => null) : null;
@@ -83,30 +86,61 @@ chrome.action.onClicked.addListener((tab) => {
 
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.to !== "background") return;
-  const { tabId, status, off, by, remember, retry, allow } = message;
+  const { tabId, status, off, by, remember, allow } = message;
   if (remember) chrome.storage.local.set({ choice: remember });
-  if (status) face(tabId, status.state);
-  if (off && by !== "failed") face(tabId, null);
+  if (status) {
+    face(tabId, status.state);
+    chrome.storage.session.set({ cleaning: tabId });
+  }
+  if (off) {
+    chrome.storage.session.remove("cleaning");
+    if (by === "you" || by === "failed") face(tabId, null);
+    else mute(tabId);
+  }
   if (allow) chrome.windows.create({ url: chrome.runtime.getURL(`pages/allow.html?tab=${tabId}`), type: "popup", width: 460, height: 420 });
   if (message.faster) chrome.tabs.get(tabId).then((tab) => chrome.windows.create({ url: chrome.runtime.getURL(`pages/faster.html?tab=${tabId}&site=${encodeURIComponent(new URL(tab.url).origin)}`), type: "popup", width: 460, height: 420 }));
-  if (message.tapSite) tapSites().then(() => chrome.tabs.reload(tabId));
-  if (retry) again(tabId);
-  if (message.allowed) tapSites().then(() => addToPage(tabId));
+  if (message.tapSite) addSite(message.tapSite).then(() => chrome.tabs.reload(tabId));
+  if (message.allowed) addToPage(tabId);
 });
-async function again(tabId) {
-  await sound({ do: "stop" }).catch(() => {});
-  const tab = await chrome.tabs.get(tabId);
-  await begin(tab);
-}
 
-/** Where the viewer allowed it, listen from the start of a page to the sound it loads. */
-async function tapSites() {
-  const { origins = [] } = await chrome.permissions.getAll();
-  await chrome.scripting.unregisterContentScripts({ ids: ["tap"] }).catch(() => {});
-  if (origins.length) await chrome.scripting.registerContentScripts([{ id: "tap", matches: origins, js: ["page/tap.js"], world: "MAIN", runAt: "document_start", allFrames: true }]);
+// ---- when cleaning ends, but nobody asked for the music back ----
+async function mute(tabId) {
+  const { muted = [] } = await chrome.storage.session.get("muted");
+  await chrome.storage.session.set({ muted: [...new Set([...muted, tabId])] });
+  await chrome.tabs.update(tabId, { muted: true }).catch(() => {}); // closed
+  await face(tabId, "muted");
 }
-chrome.permissions.onAdded.addListener(tapSites);
-chrome.permissions.onRemoved.addListener(tapSites);
+async function unmute(tabId) {
+  const { muted = [] } = await chrome.storage.session.get("muted");
+  if (!muted.includes(tabId)) return;
+  await chrome.storage.session.set({ muted: muted.filter((id) => id !== tabId) });
+  await chrome.tabs.update(tabId, { muted: false }).catch(() => {});
+}
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "sound") return;
+  port.onDisconnect.addListener(async () => {
+    // Either this worker was put to sleep, or the hidden page is gone and with it the hold on the tab.
+    const { cleaning } = await chrome.storage.session.get("cleaning");
+    if (cleaning === undefined || (await hasSound())) return;
+    await chrome.storage.session.remove("cleaning");
+    await mute(cleaning);
+  });
+});
+
+// ---- "no wait", site by site ----
+let sites = Promise.resolve();
+/** Listen, from the start of a page, to the sound it loads: only on sites the viewer chose for this. */
+function addSite(site) {
+  return (sites = sites.catch(() => {}).then(async () => {
+    const { noWait = [] } = await chrome.storage.local.get("noWait");
+    const all = site ? [...new Set([...noWait, site])] : noWait, allowed = [];
+    for (const one of all) if (await chrome.permissions.contains({ origins: [`${one}/*`] })) allowed.push(one);
+    await chrome.storage.local.set({ noWait: allowed });
+    await chrome.scripting.unregisterContentScripts({ ids: ["tap"] }).catch(() => {});
+    if (allowed.length) await chrome.scripting.registerContentScripts([{ id: "tap", matches: allowed.map((one) => `${one}/*`), js: ["page/tap.js"], world: "MAIN", runAt: "document_start", allFrames: true }]);
+  }));
+}
+chrome.permissions.onRemoved.addListener(() => addSite());
 
 // The page changed under us: the sound is still captured, so put the picture part back.
 chrome.tabs.onUpdated.addListener(async (tabId, change) => {

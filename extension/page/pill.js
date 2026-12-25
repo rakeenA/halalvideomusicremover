@@ -54,8 +54,6 @@
     for (const name of ["click", "dblclick", "pointerdown", "mousedown", "keydown", "keyup"]) this.host.addEventListener(name, (event) => event.stopPropagation());
     this.host.addEventListener("pointerenter", () => this.wake(1e9));
     this.host.addEventListener("pointerleave", () => this.wake(2500));
-    this.back = () => this.raise();
-    document.addEventListener("fullscreenchange", this.back);
     this.raise();
   }
   /** Popovers opened later cover earlier ones, so come back on top. */
@@ -104,7 +102,6 @@
   }
   remove() {
     clearTimeout(this.timer);
-    document.removeEventListener("fullscreenchange", this.back);
     this.host.remove();
   }
 };

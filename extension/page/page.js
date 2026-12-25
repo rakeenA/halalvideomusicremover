@@ -1,6 +1,6 @@
 // Runs in every frame of a tab being cleaned: finds what plays, holds its picture, and reports.
-globalThis.musicRemover.stop?.();
-globalThis.musicRemover.stop = (() => {
+// Added again to a page that has it already (its address changed, say): leave the running one alone.
+if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   const { Ahead, Hold, Pill } = globalThis.musicRemover;
   const FEED = /\/(shorts|reels?|clips)(\/|$)|(^|\.)tiktok\.com|(^|\.)snapchat\.com\/spotlight/;
   const top = window === window.top;
@@ -17,7 +17,7 @@ globalThis.musicRemover.stop = (() => {
   /** Playing, about to, or just over with its last seconds still on their way. */
   const plays = (media) => {
     const notes = known.get(media);
-    return (!media.paused && !media.ended && media.readyState > 1) || notes?.resume || (media.ended && holds.has(media) && performance.now() - (notes?.ended ?? 0) < (status.delay + status.lag) * 1000 + 100);
+    return (!media.paused && !media.ended && media.readyState > 1) || notes?.resume || (media.ended && notes?.on && performance.now() - (notes?.ended ?? 0) < (status.delay + status.lag) * 1000 + 100);
   };
   /** Pages built from closed-off parts keep their videos inside them. Look there too, now and then. */
   function explore() {
@@ -30,7 +30,7 @@ globalThis.musicRemover.stop = (() => {
     if (!known.has(target)) known.set(target, {});
     const notes = known.get(target);
     if (type === "encrypted") notes.locked = true;
-    if (type === "emptied") notes.source = notes.locked = null;
+    if (type === "emptied") notes.source = notes.locked = notes.on = null;
     if (target.ended && (type === "pause" || type === "ended")) notes.ended ??= performance.now();
     else if (type === "playing") notes.ended = null;
     if (type === "playing" && target instanceof HTMLVideoElement && large(target) && loud(target)) {
@@ -51,6 +51,9 @@ globalThis.musicRemover.stop = (() => {
     const media = everything(), playing = media.filter((one) => plays(one) && loud(one));
     const videos = playing.filter((one) => one instanceof HTMLVideoElement && large(one));
     const now = performance.now();
+    // What has been heard here with its sound running late, so that a pause keeps what is on its way.
+    if (status.mode === "clean") for (const one of playing) known.set(one, { ...known.get(one), on: true });
+    const standing = media.some((one) => one.paused && !one.ended && known.get(one)?.on);
     while (starts.length && now - starts[0] > 90000) starts.shift();
     const short = videos.length > 0 && videos.every((video) => video.duration < 180);
     feed = FEED.test(location.hostname + location.pathname) || starts.length >= 4 || (feed && short);
@@ -61,7 +64,7 @@ globalThis.musicRemover.stop = (() => {
     ahead.follow(early ? main : null);
     keepUp(videos, locked || loose || status.mode === "early");
     const facts = {
-      playing: playing.length > 0, media: media.length > 0, held: holds.size > 0, feed, locked, loose, early,
+      playing: playing.length > 0, media: media.length > 0, held: holds.size > 0 || standing, feed, locked, loose, early,
       volume: playing.length ? Math.max(...playing.map((one) => one.volume)) : media.some((one) => plays(one)) ? 0 : null,
     };
     const text = JSON.stringify(facts);
@@ -89,6 +92,7 @@ globalThis.musicRemover.stop = (() => {
     if (message.off) return leave(message);
     const before = status;
     status = message.status;
+    if (status.state === "loading" && before.state !== "loading") ahead.given = null; // it started over
     // Loading the big model takes a moment. Nobody should miss what is said meanwhile.
     if (status.settling && !before.settling) {
       for (const video of everything()) if (plays(video) && loud(video) && video.duration < 1e6) { known.set(video, { ...known.get(video), resume: true }); video.pause(); }
@@ -126,6 +130,7 @@ globalThis.musicRemover.stop = (() => {
 
   function leave({ by, back }) {
     if (over) return;
+    if (by !== "moved") goOn();
     over = true;
     for (const [video, hold] of holds) {
       hold.stop();
@@ -133,10 +138,15 @@ globalThis.musicRemover.stop = (() => {
       if (back && Number.isFinite(video.duration)) video.currentTime = Math.max(0, video.currentTime - back);
     }
     // Cleaning moved to another tab: this one's own sound would come back, music and all.
-    if (by === "moved") for (const media of everything()) if (!media.paused) media.pause();
+    if (by !== "you") quiet();
     finish();
   }
+  /** Not turned off by the viewer: the page's own sound comes back, music and all, so nothing may play. */
+  function quiet() {
+    for (const media of everything()) if (!media.paused) media.pause();
+  }
   function finish() {
+    if (!over) goOn();
     over = true;
     for (const hold of holds.values()) hold.stop();
     holds.clear();
@@ -164,12 +174,17 @@ globalThis.musicRemover.stop = (() => {
       heardBack = true;
       hear(message);
     });
-    port.onDisconnect.addListener(() => { if (!over) { if (tries > 0 && !heardBack) setTimeout(connect, 200, tries - 1); else finish(); } });
+    port.onDisconnect.addListener(() => { if (!over) { if (tries > 0 && !heardBack) return void setTimeout(connect, 200, tries - 1);
+      over = true;
+      quiet();
+      finish();
+    } });
     sent = "";
     look();
   }
   pill?.say("loading");
   connect();
-  globalThis.musicRemover.holds = holds;
+  globalThis.musicRemover.alive = () => !over;
+  document.addEventListener("fullscreenchange", () => setTimeout(() => pill?.raise(), 120), { signal: listen.signal });
   return finish;
 })();

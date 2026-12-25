@@ -10,8 +10,9 @@
       else if (data.address) this.addresses.set(data.address, data.source);
       else {
         this.entries.push(data);
-        if (this.entries.length > 4000) this.entries.splice(0, 1000);
-        if (data.source === this.source) this.pass(data);
+        this.size = (this.size ?? 0) + (data.bytes?.length ?? 0);
+        while (this.size > 24e6) this.size -= this.entries.shift().bytes?.length ?? 0;
+        if (data.source === this.given) this.pass(data);
       }
     };
     window.postMessage("music-remover: listen", "*", [port2]);
@@ -23,20 +24,25 @@
   }
   follow(video) {
     const source = video ? this.addresses.get(video.currentSrc) : null;
-    if (video === this.video && source === this.source) return;
+    if (video === this.video && source === this.source && (!video || this.given === source)) return;
+    const turn = (this.turn = (this.turn ?? 0) + 1);
     this.video = video;
     this.source = source;
     clearInterval(this.timer);
     if (!video) return;
-    this.send({ ahead: { fresh: true } });
-    for (const entry of this.entries) if (entry.source === source) this.pass(entry);
+    // The sound part keeps what it has been given, so only something new is told in full.
+    if (this.given !== source) {
+      this.given = source;
+      this.send({ ahead: { fresh: true } });
+      for (const entry of this.entries) if (entry.source === source) this.pass(entry);
+    }
     const where = () => {
-      if (this.video !== video) return;
+      if (this.turn !== turn) return;
       this.send({ ahead: { media: video.currentTime, at: performance.timeOrigin + performance.now(), still: video.paused || video.seeking || video.readyState < 3, end: video.duration } });
     };
     // Each frame says when it is on screen and which moment it shows: better than any clock.
     const frame = (now, { mediaTime, expectedDisplayTime }) => {
-      if (this.video !== video) return;
+      if (this.turn !== turn) return;
       video.requestVideoFrameCallback(frame);
       if (now - (this.last ?? 0) < 400) return;
       this.last = now;

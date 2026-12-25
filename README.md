@@ -5,9 +5,9 @@
 Click the button while a video plays. The music goes, the voices carry on, and the picture stays in step with them. No account, no upload, no links to paste.
 
 - **Any site you can open in Chrome.** Not only YouTube: it works on the sound of the tab, whatever the website.
-- **The clearest voices we could measure.** A real voice-separation model runs on your computer, and a second small one tidies up after it. See [the numbers](#how-good-is-it).
-- **It never lets the music slip through.** If something breaks, or your computer can't keep up, the tab goes quiet and tells you. The original sound is never played instead.
-- **Private.** The models are part of the extension. It never contacts a server, and it keeps no recording of what you watch.
+- **Clear voices.** A real voice-separation model runs on your computer, and a second small one tidies up after it. See [the numbers](#how-good-is-it).
+- **When something goes wrong, it goes quiet.** If the engine breaks or your computer can't keep up, you hear silence, not the original. If cleaning ends without you asking for it, the tab is paused and muted.
+- **Private.** The models are part of the extension. It never contacts a server, and nothing you watch is saved or sent.
 
 **Everything that isn't a voice goes too.** Footsteps, rain, crowds and engines are removed or turned well down along with the music. Singing is a voice, so it stays: the extension takes out instruments, it doesn't judge songs.
 
@@ -29,10 +29,10 @@ A small sign on the video says what is happening. The extension picks the best o
 | | Cleanest | Cleanest, no wait | Quick |
 | --- | --- | --- | --- |
 | Voices | Clearest | Clearest | A little less clear |
-| Wait | Picture and sound run 2 to 3½ seconds late, together | None | Almost none |
+| Wait | Picture and sound run 2 to 4 seconds late, together | None | Almost none |
 | Used for | Lectures, news, documentaries, films | The same, on streaming sites you allow | Shorts and reels, players inside other pages, slow computers |
 
-- **Cleanest** takes those few seconds again at every start and jump, and the site's progress bar runs that far ahead of the picture. Captions wait with the picture on YouTube and other common players.
+- **Cleanest** takes those few seconds again at every start and jump, and when you come back to the tab. The site's progress bar runs that far ahead of the picture. Captions wait with the picture on YouTube and other common players.
 - **No wait** is new and still being tried out. Open **More** on the sign and choose **No wait on this site**. Many players load their sound ahead of time, so it can be cleaned before you get there.
 - **Quick** can always be chosen: **More**, then **Always quick**.
 
@@ -42,17 +42,18 @@ A small sign on the video says what is happening. The extension picks the best o
 
 ## What it can't do
 
-- **Locked videos.** Netflix, Disney+ and other sites that lock their videos (DRM) aren't supported. It says so and stays off. We don't work around locks.
+- **Locked videos.** Netflix, Disney+ and other sites that lock their videos (DRM) aren't supported. It says so and keeps the tab silent until you turn it off. We don't work around locks.
 - **Phones.** Chrome on phones has no extensions like this one.
 - **Singing.** It keeps voices, so it keeps singers.
+- **Following a link to another website.** The sound stays cleaned, in quick mode. Click the button off and on for the cleanest voices there: Chrome only lets the extension touch the page you clicked on.
 - **Whispering under loud music**, or several people shouting over it, can lose words.
-- **Two tabs at once.** Starting it in a second tab stops it in the first, and pauses the video there.
+- **Two tabs at once.** Starting it in a second tab stops it in the first, which is paused and muted.
 
 ## What it asks for, and why
 
 | Permission | Why |
 | --- | --- |
-| `activeTab` | Work in the tab where you click the button, and only from then on |
+| `activeTab` | Work in the tab where you click the button, on the site you clicked on |
 | `tabCapture` | Take over that tab's sound to clean it |
 | `offscreen` | Clean the sound in a hidden page of its own |
 | `scripting` | Hold the picture back and show the small sign |

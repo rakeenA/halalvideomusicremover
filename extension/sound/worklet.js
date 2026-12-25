@@ -43,6 +43,7 @@ registerProcessor("cleaner", class extends AudioWorkletProcessor {
     this.delay = 0;
     this.shift = this.aim = null; // from `now` to the place in the video
     this.source = null;
+    this.volume = this.wanted = 1; // the page's own volume: already in live sound, not in early sound
     this.level = 0; // short fade at every start, so it never clicks
     this.late = this.played = this.before = 0;
     this.port.onmessage = ({ data }) => {
@@ -52,6 +53,7 @@ registerProcessor("cleaner", class extends AudioWorkletProcessor {
       }
       if (data.restart) this.restart(data.restart);
       if (data.place) this.follow(data.place);
+      if ("volume" in data) this.wanted = data.volume;
       if (data.record) this.tape = { in: [], out: [], from: this.now, time: currentTime };
       if (data.giveRecording) this.port.postMessage({ recording: this.tape });
     };
@@ -105,9 +107,10 @@ registerProcessor("cleaner", class extends AudioWorkletProcessor {
       }
       if (!source) continue;
       this.level = Math.min(1, this.level + 1 / 256);
-      const from = (source === this.early ? place : n) % SIZE;
-      outLeft[i] = source.left[from] * this.level;
-      outRight[i] = source.right[from] * this.level;
+      this.volume += (this.wanted - this.volume) * 0.002;
+      const from = (source === this.early ? place : n) % SIZE, level = source === this.early ? this.level * this.volume : this.level;
+      outLeft[i] = source.left[from] * level;
+      outRight[i] = source.right[from] * level;
     }
     if (this.tape) {
       this.tape.in.push(Float32Array.from(left ?? outLeft.map(() => 0)));
