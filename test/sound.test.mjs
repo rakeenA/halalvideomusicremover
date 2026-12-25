@@ -5,7 +5,7 @@ import { polisher, HOP, POLISH } from "../extension/sound/speech.js";
 import { gate } from "../extension/sound/gate.js";
 import { LAG } from "../extension/sound/chain.js";
 import { Slices } from "../extension/sound/slices.js";
-import { cleanest, QUICK, AHEAD, FADE } from "../extension/sound/plan.js";
+import { cleanest, early, QUICK, AHEAD, FADE } from "../extension/sound/plan.js";
 import { RATE, WINDOW } from "../extension/sound/voices.js";
 
 const noise = (length, seed = 1) => Float32Array.from({ length }, () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5));
@@ -100,6 +100,8 @@ test("nothing from before a jump is used after it", async () => {
 
 test("plans suit the computer", () => {
   assert.equal(cleanest(1.2), null);
+  assert.equal(early(0.69, 0.0026, HOP * 128), true, "this laptop with some room");
+  assert.equal(early(0.02, 0.0053, HOP * 128), false, "a busy one");
   assert.equal(cleanest(0.3, 0.008), null);
   const { every, spare, finish, delay } = cleanest(0.5);
   assert.equal(every + AHEAD + FADE + spare + finish + LAG.clean, delay);

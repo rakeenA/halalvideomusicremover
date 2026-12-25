@@ -321,6 +321,7 @@ class Session {
       this.holes = 0;
       if (this.mode === "early") this.noEarly = true;
       this.slow = true;
+      this.patience = QUICK.length - 1; // no time to find out how little delay will do
       this.tryLater();
       return this.decide();
     }

@@ -11,7 +11,7 @@ import { RATE, WINDOW } from "./voices.js";
 const file = (path) => new URL(path, import.meta.url).href;
 const failed = (error) => postMessage({ failed: String(error?.stack || error) });
 let newSpeech, newDetector, pipe, big, job = null; // `job` is what is being cleaned right now
-let bigBusy = false, free = null, nextId = 0;
+let bigBusy = false, waiting = [], nextId = 0;
 const asked = new Map();
 
 self.onmessage = async ({ data }) => {
@@ -41,7 +41,7 @@ self.onmessage = async ({ data }) => {
       big = data.big;
       big.onmessage = ({ data }) => {
         bigBusy = false;
-        free?.();
+        for (const go of waiting.splice(0)) go(); // everyone looks again; the first to look gets it
         asked.get(data.id)?.(data.voices);
       };
     }
@@ -89,7 +89,7 @@ function separate(stereo, patience) {
 
 /** The same without hurry, for sound that is not due yet. */
 async function separateEarly(stereo) {
-  while (bigBusy) await new Promise((done) => (free = done));
+  while (bigBusy) await new Promise((done) => waiting.push(done));
   return separate(stereo, Infinity);
 }
 
