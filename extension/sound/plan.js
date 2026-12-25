@@ -10,7 +10,7 @@ export const FADE = hops(0.1), AHEAD = hops(0.2);
 export const QUICK = [0.06, 0.16, 0.4].map((spare) => ({ mode: "quick", delay: LAG.quick + hops(spare) }));
 
 /** For sound the page has already loaded: nothing waits, so it only takes a computer with time to spare. */
-export const early = (seconds, hop, every) => seconds + (every / HOP) * hop < (every / RATE) * 0.5;
+export const early = (seconds, hop, every) => seconds + (every / HOP) * hop < (every / RATE) * 0.8;
 
 /**
  * The best plan for a computer that needs `seconds` per window of the big model and `hop` seconds
