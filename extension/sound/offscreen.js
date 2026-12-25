@@ -45,6 +45,9 @@ async function start({ streamId, tabId, choice, quiet, pretend }) {
   }
 }
 
+/** Minutes to wait before asking a computer that was too slow once more. */
+const PATIENCE = [0.75, 2, 5, 10];
+
 /** Leave the browser itself some room. */
 const threads = (cores = navigator.hardwareConcurrency || 2) => Math.max(1, Math.min(6, cores <= 4 ? cores - 1 : cores - 2));
 
@@ -76,14 +79,21 @@ class Engine {
   /** Loads the big model and times it. Resolves to the best plan for this computer, or null if it is too slow. */
   cleanest(pretend) {
     return (this.plan ??= new Promise((yes) => {
+      this.timed = yes;
       this.large = this.hire("voices-worker.js", async ({ seconds }) => {
         this.speed = { window: seconds, hop: Math.min(await this.ready, pretend ? 0.002 : 1) };
         this.early = early(seconds, this.speed.hop, EVERY);
-        yes(cleanest(seconds, this.speed.hop));
+        this.timed(cleanest(seconds, this.speed.hop));
       });
       const wire = new MessageChannel();
       this.small.postMessage({ big: wire.port1 }, [wire.port1]);
       this.large.postMessage({ port: wire.port2, threads: threads(), pretend }, [wire.port2]);
+    }));
+  }
+  timeAgain() {
+    return (this.plan = new Promise((yes) => {
+      this.timed = yes;
+      this.large.postMessage({ again: true });
     }));
   }
 }
@@ -209,7 +219,22 @@ class Session {
     if (this.stopped) return;
     this.preparing = false;
     this.slow = !this.cleanest;
+    if (this.slow) this.tryLater();
     this.decide();
+  }
+  /** Too slow a moment ago may only mean busy: a page still loading, say. */
+  tryLater() {
+    const minutes = PATIENCE[this.tries ?? 0];
+    if (!minutes || this.trying) return;
+    this.tries = (this.tries ?? 0) + 1;
+    this.trying = setTimeout(async () => {
+      if (this.stopped || !engine) return;
+      this.cleanest = await engine.timeAgain();
+      this.trying = null;
+      if (this.stopped) return;
+      this.slow = !this.cleanest;
+      this.slow ? this.tryLater() : this.decide();
+    }, minutes * 60000);
   }
   use(plan) {
     if (this.plan === plan) return this.update();
@@ -238,6 +263,7 @@ class Session {
     this.lastMissed = missed;
     if (this.behind >= 6) {
       this.slow = true;
+      this.tryLater();
       this.decide();
     }
   }
@@ -341,6 +367,7 @@ class Session {
     this.stopped = true;
     this.pieces?.close();
     clearTimeout(this.restTimer);
+    clearTimeout(this.trying);
     const message = { off: true, by, back: by === "you" && this.mode === "clean" ? this.plan.delay / RATE : 0 };
     for (const { port } of this.pages.values()) port.postMessage(message);
     this.tell("background", { off: true, by });
