@@ -82,8 +82,9 @@ class Engine {
     return (this.plan ??= new Promise((yes) => {
       this.timed = yes;
       this.large = this.hire("voices-worker.js", async ({ seconds }) => {
-        this.speed = { window: seconds, hop: Math.min(await this.ready, pretend ? 0.002 : 1) };
-        this.early = early(seconds, this.speed.hop, EVERY);
+        const hop = await this.ready;
+        this.speed = { window: seconds, hop: pretend ? Math.min(hop, 0.002) : hop, real: hop };
+        this.early = early(seconds, hop, EVERY);
         this.timed(cleanest(seconds, this.speed.hop));
       });
       const wire = new MessageChannel();
@@ -312,6 +313,16 @@ class Session {
   count(counts) {
     const late = counts.late - this.counts.late, played = counts.played - this.counts.played;
     this.counts = counts;
+    if (this.mode === "early" && played > RATE / 2) {
+      // Holes for five seconds in a row: this computer can't work ahead now.
+      this.holes = late > played * 0.2 ? (this.holes ?? 0) + 1 : 0;
+      if (this.holes >= 5) {
+        this.holes = 0;
+        this.noEarly = true;
+        this.decide();
+      }
+      return;
+    }
     if (this.mode !== "quick" || this.state !== "on" || played < RATE / 2) return;
     this.tardy = late > played * 0.03 ? (this.tardy ?? 0) + 1 : 0;
     if (this.tardy < 2 || this.patience >= QUICK.length - 1) return;

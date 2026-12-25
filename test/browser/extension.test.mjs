@@ -182,7 +182,8 @@ for (const kind of ["webm", "mp4"]) {
     await click();
     await s.until("a decision", async () => { const now = await s.status(); return now?.state === "on" && now.speed; }, 90000);
     const { speed } = await s.status();
-    if (speed.window + speed.hop * 128 > 1.2) return await off(), t.skip(`this computer is too busy: ${JSON.stringify(speed)}`);
+    t.diagnostic(`one second and a half of sound takes ${(speed.window + speed.real * 128).toFixed(2)} s`);
+    if (speed.window + speed.real * 128 > 0.74) return await off(), t.skip(`this computer is too busy: ${JSON.stringify(speed)}`);
     await s.playing("early");
     await s.until("early sound", async () => (await s.status()).early > 3);
     assert.equal(await page.run(`document.querySelectorAll('${HELD}').length`), 0, "no picture has to wait");
