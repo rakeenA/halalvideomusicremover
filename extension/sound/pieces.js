@@ -58,8 +58,9 @@ export class Pieces {
     try {
       const sound = await this.decoder.decodeAudioData(all.buffer);
       if (this.closed) return;
-      const skip = before ? Math.round((time - before.time) * RATE) : 0, left = sound.getChannelData(0), right = sound.getChannelData(Math.min(1, sound.numberOfChannels - 1));
-      if (skip < left.length) this.out(Math.round(from * RATE), left.slice(skip), right.slice(skip));
+      // Begin a little early, over the end of the piece before: decoders drop a few milliseconds there.
+      const early = before ? 2048 : 0, skip = before ? Math.round((time - before.time) * RATE) - early : 0, left = sound.getChannelData(0), right = sound.getChannelData(Math.min(1, sound.numberOfChannels - 1));
+      if (skip >= 0 && skip < left.length) this.out(Math.round(from * RATE) - early, left.slice(skip), right.slice(skip));
       this.failures = 0;
     } catch (error) {
       if (++this.failures > 2) this.trouble(String(error));

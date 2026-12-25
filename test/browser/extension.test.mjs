@@ -191,7 +191,7 @@ for (const kind of ["webm", "mp4"]) {
     assert.ok(after.early - before.early > (after.played - before.played) * 0.9);
     // Where are the words in what comes out, and where is the video? They belong at even seconds.
     const [media, at] = await page.run("[v.currentTime, performance.timeOrigin + performance.now()]");
-    const apart = beginnings(heard.out, heard.rate).map((word) => { const place = media + (heard.at + word * 1000 - at) / 1000, d = ((place % 2) + 2) % 2; return Math.round((d > 1 ? d - 2 : d) * 1000); });
+    const apart = beginnings(heard.out, heard.rate, heard.out.reduce((most, v) => Math.max(most, Math.abs(v)), 0) * 0.3).map((word) => { const place = media + (heard.at + word * 1000 - at) / 1000, d = ((place % 2) + 2) % 2; return Math.round((d > 1 ? d - 2 : d) * 1000); });
     t.diagnostic(`words after their moment in the video, ms: ${apart.join(" ")}`);
     assert.ok(apart.length >= 2 && apart.every((d) => Math.abs(d) < 90));
     await page.run("v.currentTime = 30");
