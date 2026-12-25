@@ -15,7 +15,7 @@ globalThis.musicRemover.stop = (() => {
   /** Playing, about to, or just over with its last seconds still on their way. */
   const plays = (media) => {
     const notes = known.get(media);
-    return (!media.paused && !media.ended && media.readyState > 1) || notes?.resume || (media.ended && holds.has(media) && performance.now() - notes?.ended < (status.delay + status.lag) * 1000 + 100);
+    return (!media.paused && !media.ended && media.readyState > 1) || notes?.resume || (media.ended && holds.has(media) && performance.now() - (notes?.ended ?? 0) < (status.delay + status.lag) * 1000 + 100);
   };
   /** Pages built from closed-off parts keep their videos inside them. Look there too, now and then. */
   function explore() {
@@ -29,7 +29,8 @@ globalThis.musicRemover.stop = (() => {
     const notes = known.get(target);
     if (type === "encrypted") notes.locked = true;
     if (type === "emptied") notes.source = notes.locked = null;
-    if (type === "ended") notes.ended = performance.now();
+    if (target.ended && (type === "pause" || type === "ended")) notes.ended ??= performance.now();
+    else if (type === "playing") notes.ended = null;
     if (type === "playing" && target instanceof HTMLVideoElement && large(target) && loud(target)) {
       const source = target.currentSrc || target;
       if (notes.source !== source) { notes.source = source; starts.push(performance.now()); }
@@ -66,7 +67,7 @@ globalThis.musicRemover.stop = (() => {
 
   // ---- the picture ----
   function keepUp(videos, impossible) {
-    const on = status.state === "on" && status.mode && !impossible;
+    const on = (status.state === "on" || status.state === "preparing") && status.mode && !impossible;
     for (const [video, hold] of holds) {
       if (!on || !video.isConnected || !loud(video) || !large(video) || !(plays(video) || video.paused) || (video.ended && !plays(video))) { hold.stop(); holds.delete(video); }
     }
@@ -84,11 +85,23 @@ globalThis.musicRemover.stop = (() => {
     const before = status;
     status = message.status;
     // Loading the big model takes a moment. Nobody should miss what is said meanwhile.
-    if (status.state === "preparing" && !status.mode) for (const video of everything()) if (plays(video) && loud(video) && video.duration < 1e6 && !known.get(video)?.resume) { known.set(video, { ...known.get(video), resume: true }); video.pause(); }
+    if (status.settling && !before.settling) {
+      for (const video of everything()) if (plays(video) && loud(video) && video.duration < 1e6) { known.set(video, { ...known.get(video), resume: true }); video.pause(); }
+      setTimeout(goOn, 7000); // a slow computer: go on in quick mode until the big model is there
+    }
     if (status.round !== before.round) for (const [video, hold] of holds) { hold.stop(); holds.delete(video); }
     look();
-    if (status.state !== "preparing") for (const video of everything()) { const notes = known.get(video); if (notes?.resume) { notes.resume = false; video.play().catch(() => {}); } }
+    if (!status.settling) goOn();
     speak();
+  }
+  function goOn() {
+    if (over) return;
+    for (const video of everything()) {
+      const notes = known.get(video);
+      if (!notes?.resume) continue;
+      notes.resume = false;
+      video.play().catch(() => {});
+    }
   }
 
   // ---- the sign ----
@@ -96,7 +109,7 @@ globalThis.musicRemover.stop = (() => {
     if (!pill || over) return;
     const { state, mode, reason, delay, choice } = status;
     const embed = reason === "loose" && !everything().some(plays) && [...document.querySelectorAll("iframe")].some((frame) => { const box = frame.getBoundingClientRect(); return box.width >= 280 && box.height >= 150; });
-    const key = state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "clean" ? "clean" : embed ? "embed" : ["feed", "slow", "loose"].includes(reason) ? reason : mode ? "quick" : "loading";
+    const key = state === "preparing" && !status.settling && mode === "quick" && everything().some(plays) ? "quick" : state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "clean" ? "clean" : embed ? "embed" : ["feed", "slow", "loose"].includes(reason) ? reason : mode ? "quick" : "loading";
     pill.say(key, { delay, choice, allow: embed });
     seat();
   }

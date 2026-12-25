@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { FFT } from "../extension/sound/fft.js";
 import { polisher, HOP, LAG } from "../extension/sound/speech.js";
 import { Slices } from "../extension/sound/slices.js";
-import { cleanest, QUICK, AHEAD, FADE } from "../extension/sound/plan.js";
+import { cleanest, QUICK, AHEAD, FADE, FINISH } from "../extension/sound/plan.js";
 import { RATE, WINDOW } from "../extension/sound/voices.js";
 
 const noise = (length, seed = 1) => Float32Array.from({ length }, () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5));
@@ -44,15 +44,19 @@ test("sound the big model never saw is not protected by that limit", async () =>
   assert.ok(loudness(l.slice(HOP * 8)) < 1e-4);
 });
 
-/** Runs live sound through Slices with a clock we control. */
+/** Runs live sound through Slices with a clock we control. The model takes cost(now) seconds. */
 async function live({ cost, seconds = 12, plan = cleanest(0.3), first = 0 }) {
   const total = Math.round(seconds * RATE), sound = noise(total), pieces = [];
   let clock = first;
   const slices = new Slices({
-    window: WINDOW, plan, first, usual: 0.3 * RATE,
-    spare: plan.delay - plan.every - AHEAD - FADE - LAG.polished,
+    window: WINDOW, every: plan.every, first,
+    spare: plan.delay - plan.every - AHEAD - FADE - FINISH - LAG.polished,
     clock: () => clock,
-    separate: async (stereo) => { clock += cost(clock) * RATE; return stereo.map((c) => c.slice()); },
+    separate: async (stereo, patience) => {
+      const time = cost(clock) * RATE;
+      clock += Math.min(time, patience);
+      return time > patience ? null : stereo.map((c) => c.slice());
+    },
     out: async (start, left, right, raw) => { pieces.push({ start, left, raw, sent: clock }); },
   });
   for (let at = first; at + HOP <= total; at += HOP) {
@@ -79,7 +83,8 @@ test("every slice arrives before it has to be heard", async () => {
 
 test("when the computer is busy, the small model takes over and the big one comes back", async () => {
   const busy = (now) => (now > 4 * RATE && now < 7 * RATE ? 3 : 0.3);
-  const { pieces, slices } = await live({ cost: busy, seconds: 30 });
+  const { pieces, slices, plan } = await live({ cost: busy, seconds: 30 });
+  for (const { start, sent } of pieces) assert.ok(sent <= start + plan.delay - LAG.polished - FINISH + HOP, "a slice came too late");
   const raw = pieces.map((piece) => piece.raw > 0);
   assert.ok(raw.includes(true), "nothing was handed over");
   assert.equal(raw.at(-1), false, "the big model never came back");
@@ -93,8 +98,8 @@ test("nothing from before a jump is used after it", async () => {
 
 test("plans suit the computer", () => {
   assert.equal(cleanest(1.2), null);
-  assert.ok(cleanest(0.3).delay / RATE < 2);
-  assert.ok(cleanest(0.95).delay / RATE < 3.6);
+  assert.ok(cleanest(0.3).delay / RATE < 2.4);
+  assert.ok(cleanest(0.95).delay / RATE < 3.9);
   assert.ok(QUICK.delay / RATE < 0.1);
   for (const seconds of [0.1, 0.5, 0.9]) assert.equal(cleanest(seconds).every % HOP, 0);
 });

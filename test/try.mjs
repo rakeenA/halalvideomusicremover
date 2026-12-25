@@ -8,7 +8,7 @@ try {
   const url = process.argv[2].startsWith("http") ? process.argv[2] : `${web.url}/pages/${process.argv[2]}`;
   const { targetId } = await chrome.send("Target.createTarget", { url });
   const page = await chrome.attach((t) => t.targetId === targetId);
-  while (!(await page.run('document.readyState === "complete"'))) await sleep(200);
+  while (!(await page.run('location.href !== "about:blank" && document.readyState === "complete"'))) await sleep(200);
   await page.run('document.querySelector("video")?.play()');
   await sleep(1000);
   const worker = await chrome.attach((t) => t.type === "service_worker");

@@ -7,18 +7,19 @@ import { AHEAD, FADE } from "./plan.js";
 
 export class Slices {
   /**
-   * @param window   samples the model hears at once
-   * @param separate the model
-   * @param plan     { every, delay }
-   * @param out      async (start, left, right, raw) => void, called in order without gaps
-   * @param now      a clock in samples
+   * window    samples the model hears at once
+   * separate  async (stereo, patience) => voices, or null if they are not there after `patience` samples
+   * every     samples per slice
+   * first     the first sample that counts; everything before it is taken as silence
+   * spare     samples the model may take, from the moment a slice is complete
+   * out       async (start, left, right, raw) => void, called in order and without gaps;
+   *           the first `raw` samples hold sound the model did not clean
+   * clock     the time now, in samples
    */
-  constructor({ window, separate, plan, first, spare, usual, out, clock }) {
-    Object.assign(this, { window, separate, plan, spare, usual, out, clock });
-    this.ring = [new Float32Array(window * 4), new Float32Array(window * 4)];
-    this.first = first; // the first sample that counts; everything before it is silence
-    this.captured = first;
-    this.next = first; // where the next slice starts
+  constructor(options) {
+    Object.assign(this, options);
+    this.ring = [new Float32Array(this.window * 4), new Float32Array(this.window * 4)];
+    this.captured = this.next = this.first;
     this.tail = null;
     this.busy = false;
     this.missed = this.done = 0;
@@ -40,30 +41,19 @@ export class Slices {
       return piece;
     });
   }
-  /** Works through every slice that is ready. */
+  /** Works through every slice that is complete. */
   async run() {
     if (this.busy) return;
     this.busy = true;
-    const { every } = this.plan, length = every + FADE;
+    const { window, every } = this, length = every + FADE;
     try {
       while (!this.closed && this.captured >= this.next + length + AHEAD) {
-        const end = this.next + length + AHEAD;
-        // Would the big model be done before this slice has to be heard? If not, the small one takes it.
-        const deadline = this.next + length + AHEAD + this.spare;
-        const raw = this.clock() + this.usual > deadline;
-        let piece;
-        if (raw) {
-          piece = this.read(this.next, length);
-          this.usual *= 0.85; // keep trying: the computer may be free again
-          this.missed++;
-        } else {
-          const began = this.clock();
-          const voices = await this.separate(this.read(end - this.window, this.window));
-          if (this.closed) return;
-          this.usual = Math.max(this.usual * 0.7 + (this.clock() - began) * 0.3, this.clock() - began);
-          piece = voices.map((channel) => channel.slice(this.window - AHEAD - length, this.window - AHEAD));
-          this.done++;
-        }
+        const start = this.next, end = start + length + AHEAD, patience = end + this.spare - this.clock();
+        const voices = patience > 0 ? await this.separate(this.read(end - window, window), patience) : null;
+        if (this.closed) return;
+        voices ? this.done++ : this.missed++;
+        const raw = !voices;
+        const piece = raw ? this.read(start, length) : voices.map((channel) => channel.slice(window - AHEAD - length, window - AHEAD));
         const ready = piece.map((channel, c) => {
           const send = channel.slice(0, every);
           for (let i = 0; i < FADE; i++) {
@@ -72,9 +62,8 @@ export class Slices {
           }
           return send;
         });
-        const mixed = raw || this.tail?.raw;
+        const mixed = this.tail?.raw;
         this.tail = { raw, piece: piece.map((channel) => channel.slice(every)) };
-        const start = this.next;
         this.next += every;
         await this.out(start, ready[0], ready[1], raw ? every : mixed ? FADE : 0);
       }

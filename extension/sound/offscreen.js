@@ -2,6 +2,7 @@
 //
 // While a tab is captured, Chrome itself no longer plays it. Only what we play is heard,
 // so whatever goes wrong here ends in silence and not in music.
+import { cleanest, QUICK } from "./plan.js";
 import { RATE } from "./voices.js";
 
 /** Chrome hands over a tab's sound about this long after its picture (measured: 88 to 117 ms). */
@@ -38,37 +39,39 @@ async function start({ streamId, tabId, choice }) {
 
 class Engine {
   constructor() {
-    this.worker = new Worker("engine.js", { type: "module" });
-    this.waiting = {};
-    this.worker.onmessage = ({ data }) => {
-      for (const kind of ["quick", "cleanest"]) if (kind in data) this.waiting[kind]?.yes(data);
+    this.small = this.hire("engine.js", (data) => {
+      if (data.ready) this.isReady();
       if (data.progress) session?.progress(data.progress);
-      if (data.failed) this.broke(data.failed);
-    };
-    this.worker.onerror = (event) => this.broke(event.message || "The sound engine could not start.");
+    });
+    this.ready = new Promise((yes, no) => { this.isReady = yes; this.isBroken = no; });
+    this.ready.catch(() => {});
+    this.small.postMessage({ load: true });
+  }
+  hire(file, hear) {
+    const worker = new Worker(file, { type: "module" });
+    worker.onmessage = ({ data }) => (data.failed ? this.broke(data.failed) : hear(data));
+    worker.onerror = (event) => this.broke(event.message || `${file} could not start.`);
+    return worker;
   }
   broke(why) {
     console.error(why);
-    for (const { no } of Object.values(this.waiting)) no(new Error(why));
-    engine = null;
-    this.worker.terminate();
+    if (engine === this) engine = null;
+    this.isBroken(new Error(why));
+    this.small.terminate();
+    this.large?.terminate();
     session?.fail(why);
   }
-  ask(kind, message) {
-    this[kind] ??= new Promise((yes, no) => {
-      this.waiting[kind] = { yes, no };
-      this.worker.postMessage(message);
-    });
-    return this[kind];
-  }
-  /** The small model: ready in well under a second. */
-  loadQuick() {
-    const threads = Math.max(1, Math.min(6, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
-    return this.ask("quick", { loadQuick: { threads } }).then((data) => data.quick);
-  }
-  /** The big model and a speed test. Resolves to null on a computer that cannot keep up with it. */
-  loadCleanest() {
-    return this.ask("cleanest", { loadCleanest: true }).then((data) => data.cleanest);
+  /** Loads the big model and times it. Resolves to the best plan for this computer, or null if it is too slow. */
+  cleanest() {
+    return (this.plan ??= new Promise((yes) => {
+      this.large = this.hire("voices-worker.js", ({ seconds }) => {
+        this.seconds = seconds;
+        yes(cleanest(seconds));
+      });
+      const wire = new MessageChannel();
+      this.small.postMessage({ big: wire.port1 }, [wire.port1]);
+      this.large.postMessage({ port: wire.port2, threads: Math.max(1, Math.min(6, Math.floor((navigator.hardwareConcurrency || 2) / 2))) }, [wire.port2]);
+    }));
   }
 }
 
@@ -83,9 +86,8 @@ class Session {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId } } });
     this.stream.getAudioTracks()[0].onended = () => this.stop("closed");
     engine ??= new Engine();
-    const quick = await engine.loadQuick();
+    await engine.ready;
     if (this.stopped) return;
-    this.quick = quick;
     const context = (this.context = new AudioContext({ sampleRate: RATE, latencyHint: "interactive" }));
     await context.audioWorklet.addModule("worklet.js");
     this.node = new AudioWorkletNode(context, "cleaner", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit" });
@@ -95,7 +97,7 @@ class Session {
     };
     this.node.onprocessorerror = () => this.fail("The sound player stopped.");
     const wire = new MessageChannel();
-    engine.worker.postMessage({ pipe: wire.port1 }, [wire.port1]);
+    engine.small.postMessage({ pipe: wire.port1 }, [wire.port1]);
     this.node.port.postMessage({ pipe: wire.port2 }, [wire.port2]);
     this.volume = new GainNode(context, { gain: globalThis.quietTests ? 0 : 1 });
     context.createMediaStreamSource(this.stream).connect(this.node).connect(this.volume).connect(context.destination);
@@ -153,15 +155,16 @@ class Session {
     // What plays without our seeing it (inside another site's frame, say) cannot be held back either.
     if (!this.reason && !playing && !(held && this.mode === "clean")) this.reason = "loose";
     this.rest(!this.reason && held && !playing);
-    if (!this.reason && !this.cleanest) return this.prepare();
-    this.use(this.reason ? this.quick : this.cleanest);
+    this.use(this.reason || !this.cleanest ? QUICK : this.cleanest);
+    if (!this.reason && !this.cleanest) this.prepare();
     if (this.reason === "loose" && media && !this.cleanest) this.prepare(); // be ready for when it plays
   }
   async prepare() {
     if (this.preparing) return;
     this.preparing = true;
     this.update();
-    this.cleanest = await engine.loadCleanest();
+    this.cleanest = await engine.cleanest();
+    if (this.stopped) return;
     this.preparing = false;
     this.slow = !this.cleanest;
     this.decide();
@@ -215,7 +218,7 @@ class Session {
   // ---- telling people ----
   status() {
     const { state, mode, choice, reason, preparing, tabId, why, resting } = this;
-    return { state: preparing ? "preparing" : state, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: CAPTURE_LAG + (this.context?.outputLatency ?? 0), late: this.counts.late / RATE, played: this.counts.played / RATE, work: this.work };
+    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: CAPTURE_LAG + (this.context?.outputLatency ?? 0), late: this.counts.late / RATE, played: this.counts.played / RATE, work: this.work };
   }
   update() {
     const status = this.status();
