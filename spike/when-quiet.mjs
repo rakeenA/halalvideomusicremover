@@ -17,7 +17,7 @@ function load() {
     return { all, own };
   } catch { return { all: 100, own: 0 }; }
 }
-/** One job through the shared queue. Ends early if a person starts to need the computer. */
+/** One job, through the program named in QUEUE if there is one (such as a queue for heavy jobs). Ends early if a person starts to need the computer. */
 async function job(args, seconds, env = {}) {
   let text = "", ended = false, stopped = false;
   const [program, ...rest] = [...(process.env.QUEUE?.split(" ") ?? []), ...args];

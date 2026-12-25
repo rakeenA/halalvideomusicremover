@@ -2,9 +2,9 @@
 
 **Watch any video without its music. The voices stay, on almost any website, and nothing leaves your computer.**
 
-Click the button while a video plays. The music goes, the voices carry on, and the picture stays in step with them. No account, no upload, no links to paste.
+A Chrome extension. Click the button while a video plays. The music goes, the voices carry on, and the picture stays in step with them. No account, no upload, no links to paste.
 
-- **Any site you can open in Chrome.** Not only YouTube: it works on the sound of the tab, whatever the website.
+- **Made for any site you can open in Chrome.** It works on the sound of the tab, whatever the website. So far it has been tried on YouTube and on our own test pages; see [what hasn't been tried](#what-hasnt-been-tried).
 - **Clear voices.** A real voice-separation model runs on your computer, and a second small one tidies up after it. See [the numbers](#how-good-is-it).
 - **When something goes wrong, it goes quiet.** If the engine breaks or your computer can't keep up, you hear silence, not the original. If cleaning ends without you asking for it, the tab is paused and muted.
 - **Private.** The models are part of the extension. It never contacts a server, and nothing you watch is saved or sent. It only remembers your settings: Automatic or Always quick, and the sites where you chose "No wait".
@@ -13,12 +13,13 @@ Click the button while a video plays. The music goes, the voices carry on, and t
 
 ## Install
 
-It isn't in the Chrome Web Store yet, so it takes a few more clicks. You need Chrome, Edge, Brave or another Chromium browser, version 116 or newer, on a computer.
+It isn't in the Chrome Web Store and there is no ready-made download yet, so you build it from this code. You need [Node.js](https://nodejs.org) 22 or newer, and Chrome 116 or newer on a computer. Other Chromium browsers, such as Edge and Brave, should work but haven't been tried.
 
-1. Download the newest **halal-music-remover** zip from [Releases](https://github.com/rakeenA/halalvideomusicremover/releases) and unzip it somewhere it can stay.
-2. Open `chrome://extensions` and switch on **Developer mode** (top right).
-3. Choose **Load unpacked** and pick the unzipped `halal-music-remover` folder.
-4. Click the puzzle piece next to the address bar, and pin **Halal Music Remover**.
+1. Get this code (**Code**, then **Download ZIP**, or `git clone`) and put it somewhere it can stay.
+2. In that folder, run `node tools/build.mjs`. It fetches one file set, ONNX Runtime Web, and checks its fingerprint.
+3. Open `chrome://extensions` and switch on **Developer mode** (top right).
+4. Choose **Load unpacked** and pick the `extension` folder.
+5. Click the puzzle piece next to the address bar, and pin **Halal Music Remover**.
 
 ## Use
 
@@ -49,7 +50,27 @@ Fourteen 30-second clips, eight in English and six in South Asian languages, wit
 
 Music left: -20 dB means a hundredth of its energy remains. Voice clarity (ESTOI) runs from 0 to 1.
 
-Cleanest keeps voices much clearer. Quick is about level with NoMusic. On a very slow or busy computer Quick falls back to a lighter model, and there NoMusic does better. These are files. Three clips recorded live in Chrome with the cleanest mode, on a laptop with an Intel i5-13420H, matched their file scores to within 0.6 dB, with no gaps and 3.1 seconds of delay. For Cleanest, the big model ran in Python, the way the extension runs it but hearing 0.3 seconds ahead instead of 0.2; the last steps, and all of Quick, are the extension's own code. Several clips share the same music, so this is fewer than fourteen different pieces.
+**Cleanest keeps voices much clearer. On a slow or busy computer, NoMusic is as good or better:** there the extension uses Quick, which is about level with NoMusic, and on a very slow or busy one a lighter model, which is worse than NoMusic.
+
+The table was scored from sound files. For Cleanest, the big model ran in Python, the way the extension runs it but hearing 0.3 seconds ahead instead of 0.2; the last steps, and all of Quick, are the extension's own code. Several clips share the same music, so this is fewer than fourteen different pieces.
+
+**Live in Chrome.** Three of the clips were also played in Chrome and recorded as you would hear them, in the cleanest mode, on a laptop with an Intel i5-13420H that was about a third busy. NoMusic's numbers are from files of the same clips.
+
+| | Music left, live | NoMusic | Voice clarity, live | NoMusic |
+| --- | --- | --- | --- | --- |
+| Speech over music | -27.5 dB | -19.3 dB | 0.91 | 0.81 |
+| Speech over music, second clip | -30.2 dB | -26.8 dB | 0.92 | 0.79 |
+| Film scene | -34.8 dB | -34.3 dB | 0.75 | 0.54 |
+
+There were no gaps, picture and sound ran 3.1 seconds late together, and the scores were within 0.6 dB of the same clips' file scores. Fixes for busy computers were made after this recording, and it hasn't been repeated since.
+
+## What hasn't been tried
+
+- **Instagram, TikTok, Facebook and most other sites.** YouTube was only tried for about 20 seconds at a time by a test program, with a stand-in for the big voice model.
+- **"No wait" with the real voice model.** It has only run with the stand-in.
+- **A slow laptop.** We expect most to get Quick.
+- **Nasheeds and other singing.** Voices are kept, so singing should stay, but it hasn't been measured.
+- **Quick mode on film scenes**, which is why its cells above are empty.
 
 ## What it can't do
 
@@ -73,11 +94,11 @@ Cleanest keeps voices much clearer. Quick is about level with NoMusic. On a very
 
 ## Check it yourself
 
-You need [Node.js](https://nodejs.org) 22 or newer, FFmpeg for the test videos, and Chrome.
+You need Node.js, FFmpeg for the test videos, and Chrome.
 
 ```
 node tools/build.mjs
-node --test test/sound.test.mjs
+node --test test/sound.test.mjs test/early.test.mjs test/containers.test.mjs
 node test/browser/make-media.mjs
 node --test test/browser/extension.test.mjs
 ```
@@ -88,6 +109,8 @@ The browser tests use the real models. On a slow or busy computer the cleanest m
 
 ## Credits
 
-Built with Claude, Anthropic's AI, directed by [Rakeen](https://github.com/rakeenA). It stands on [SCNet](https://github.com/starrytong/SCNet), [FastEnhancer](https://github.com/aask1357/fastenhancer) and [ONNX Runtime](https://onnxruntime.ai); [who made what, and under which licence](THIRD_PARTY.md). The code here is [GPL-3.0](LICENSE).
+Built with Claude, Anthropic's AI, directed by [Rakeen](https://github.com/rakeenA). It stands on [SCNet](https://github.com/starrytong/SCNet), [FastEnhancer](https://github.com/aask1357/fastenhancer) and [ONNX Runtime](https://onnxruntime.ai); [who made what, and under which licence](THIRD_PARTY.md).
+
+The code here is [GPL-3.0](LICENSE). The models have their own terms. FastEnhancer's author says some of its training data was for non-commercial use, so **using its weights commercially is at your own risk**. This extension is free and sells nothing.
 
 An earlier version cleaned video files instead of websites. It is kept on the [`rebuild-v2`](https://github.com/rakeenA/halalvideomusicremover/tree/rebuild-v2) branch.

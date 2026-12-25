@@ -18,7 +18,7 @@ Two pairs of clip sets share the same music, so this is fewer than fourteen diff
 | SCNet, then FastEnhancer | -27.6 (-20.4) | 8.9 (-1.2) | 0.66 (0.43) |
 
 These are offline runs of the live method. One clip was recorded live in Chrome and matched its offline run (29 dB).
-The second pass has not been run live yet.
+The second pass had not been run live at this point; the main README has the later live results.
 
 Browser speed for a 2 s window, processor only: 1 thread 2.6 s, 2 threads 1.3 s, 4 threads 0.8 s, 6 threads 0.65 s.
 Graphics do not help: the LSTMs alone take 3.0 s on Intel graphics (0.74 s on the RTX 3050).
