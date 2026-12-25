@@ -136,6 +136,44 @@ fresh("short videos in a feed use quick mode", { timeout: 60000 }, async () => {
   await off();
 });
 
+fresh("our own pause never leaves a video muted, and the viewer's mute stays", { timeout: 60000 }, async () => {
+  page = await s.show("/pages/video.html");
+  await page.run(readFileSync("extension/page/still.js", "utf8") + "; 1");
+  // As Facebook does: whoever starts the video, it goes back to muted.
+  await page.run("v.volume = 0.6; v.addEventListener('play', () => { if (window.strict) { v.muted = true; v.volume = 1; } }); v.play(); 1");
+  const pauseAndPlay = async (between = async () => {}) => {
+    await page.run("window.strict = true; musicRemover.still.pause(v); 1");
+    await sleep(200);
+    await between();
+    await page.run("musicRemover.still.play(v); 1");
+    await sleep(500);
+    return page.run("[v.muted, v.volume, v.paused]");
+  };
+  assert.deepEqual(await pauseAndPlay(), [false, 0.6, false], "the site muted it");
+  await page.run("document.addEventListener('keydown', () => { v.muted = true; }); 1");
+  const key = async () => { for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "m", code: "KeyM" }); };
+  assert.equal((await pauseAndPlay(key))[0], true, "the viewer muted it during the pause");
+  await page.run("window.strict = false; v.muted = false; v.volume = 0.6; 1");
+  await pauseAndPlay();
+  await page.run("v.muted = false; 1");
+  await key();
+  await sleep(300);
+  assert.equal(await page.run("v.muted"), true, "the viewer muted it just after");
+  assert.equal((await pauseAndPlay())[0], true, "it was muted before");
+});
+
+fresh("a site that mutes what it didn't start is still heard", { timeout: 90000 }, async (t) => {
+  page = await s.show("/pages/video.html");
+  await page.run("v.play().then(() => { window.pauses = 0; v.addEventListener('pause', () => pauses++); v.addEventListener('play', () => { v.muted = true; }); }); 1");
+  await sleep(500);
+  assert.deepEqual(await s.press(page), { ok: true });
+  await s.playing(mode);
+  await sleep(1000);
+  t.diagnostic(`paused by us: ${await page.run("pauses")} times`);
+  assert.deepEqual(await page.run("[v.muted, v.paused]"), [false, false]);
+  await off();
+});
+
 fresh("a player from another site is cleaned in quick mode", { timeout: 60000 }, async () => {
   page = await s.show("/pages/inside.html");
   const inner = await s.chrome.attach((target) => target.type === "iframe" && target.url.includes("localhost"));

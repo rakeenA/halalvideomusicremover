@@ -4,7 +4,7 @@
 
 A Chrome extension. Click the button while a video plays. The music goes, the voices carry on, and the picture stays in step with them. No account, no upload, no links to paste.
 
-- **Made for any site you can open in Chrome.** It works on the sound of the tab, whatever the website. So far it has been tried on YouTube and on our own test pages; see [what hasn't been tried](#what-hasnt-been-tried).
+- **Made for any site you can open in Chrome.** It works on the sound of the tab, whatever the website. So far it has been tried briefly on YouTube, Facebook, Instagram reels and TikTok, and on our own test pages; see [what hasn't been tried](#what-hasnt-been-tried).
 - **Clear voices.** A real voice-separation model runs on your computer, and a second small one tidies up after it. See [the numbers](#how-good-is-it).
 - **When something goes wrong, it goes quiet.** If the engine breaks or your computer can't keep up, you hear silence, not the original. If cleaning ends without you asking for it, the tab is paused and muted.
 - **Private.** The models are part of the extension. It never contacts a server, and nothing you watch is saved or sent. It only remembers your settings: Automatic or Always quick, and the sites where you chose "No wait".
@@ -66,7 +66,7 @@ There were no gaps, picture and sound ran 3.1 seconds late together, and the sco
 
 ## What hasn't been tried
 
-- **Instagram, TikTok, Facebook and most other sites.** YouTube was only tried for about 20 seconds at a time by a test program, with a stand-in for the big voice model.
+- **Most websites, and long videos.** A test program tried one or a few videos each on YouTube and Facebook (cleanest mode), and Instagram reels and TikTok (quick mode), for up to 40 seconds and mostly signed out.
 - **"No wait" with the real voice model.** It has only run with the stand-in.
 - **A slow laptop.** We expect most to get Quick.
 - **Nasheeds and other singing.** Voices are kept, so singing should stay, but it hasn't been measured.

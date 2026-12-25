@@ -1,7 +1,7 @@
 // Runs in every frame of a tab being cleaned: finds what plays, holds its picture, and reports.
 // Added again to a page that has it already (its address changed, say): leave the running one alone.
 if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
-  const { Ahead, Hold, Pill } = globalThis.musicRemover;
+  const { Ahead, Hold, Pill, still } = globalThis.musicRemover;
   const FEED = /\/(shorts|reels?|clips)(\/|$)|(^|\.)tiktok\.com|(^|\.)snapchat\.com\/spotlight/;
   const top = window === window.top;
   const holds = new Map(), starts = [], known = new WeakMap(), listen = new AbortController();
@@ -27,6 +27,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   }
   function heard({ type, target }) {
     if (!(target instanceof HTMLMediaElement)) return;
+    if (type === "volumechange") still.check(target);
     if (!known.has(target)) known.set(target, {});
     const notes = known.get(target);
     if (type === "encrypted") notes.locked = true;
@@ -68,9 +69,10 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
       volume: playing.length ? Math.max(...playing.map((one) => one.volume)) : media.some((one) => plays(one)) ? 0 : null,
     };
     const text = JSON.stringify(facts);
-    if (text !== sent) port?.postMessage({ facts });
+    if (text === sent) return seat();
+    port?.postMessage({ facts });
     sent = text;
-    seat();
+    speak();
   }
 
   // ---- the picture ----
@@ -95,7 +97,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     if (status.state === "loading" && before.state !== "loading") ahead.given = null; // it started over
     // Loading the big model takes a moment. Nobody should miss what is said meanwhile.
     if (status.settling && !before.settling) {
-      for (const video of everything()) if (plays(video) && loud(video) && video.duration < 1e6) { known.set(video, { ...known.get(video), resume: true }); video.pause(); }
+      for (const video of everything()) if (plays(video) && loud(video) && video.duration < 1e6) { known.set(video, { ...known.get(video), resume: true }); still.pause(video); }
       setTimeout(goOn, 7000); // a slow computer: go on in quick mode until the big model is there
     }
     if (status.round !== before.round) for (const [video, hold] of holds) { hold.stop(); holds.delete(video); }
@@ -138,7 +140,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
       const notes = known.get(video);
       if (!notes?.resume) continue;
       notes.resume = false;
-      video.play().catch(() => {});
+      still.play(video);
     }
   }
 
@@ -153,8 +155,10 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   function speak() {
     if (!pill || over) return;
     const { state, mode, reason, delay, choice } = status;
-    const embed = reason === "loose" && !everything().some(plays) && embeds().sites.length > 0;
-    const key = state === "preparing" && !status.settling && mode === "quick" && everything().some(plays) ? "quick" : state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "early" ? "early" : mode === "clean" ? "clean" : embed ? "embed" : ["feed", "slow", "loose"].includes(reason) ? reason : mode ? "quick" : "loading";
+    const playing = everything().filter(plays), embed = reason === "loose" && !playing.length && embeds().sites.length > 0;
+    // "loose" also means that nothing can be heard. Then say that, and not that the picture is the trouble.
+    const why = reason !== "loose" || playing.some(loud) ? reason : playing.some((one) => one instanceof HTMLVideoElement && large(one)) ? "muted" : null;
+    const key = state === "preparing" && !status.settling && mode === "quick" && playing.length ? (why === "muted" ? why : "quick") : state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "early" ? "early" : mode === "clean" ? "clean" : embed ? "embed" : ["feed", "slow", "loose", "muted"].includes(why) ? why : mode ? "quick" : "loading";
     pill.say(key, { delay, choice, allow: embed, faster: key === "clean" && !ahead.here });
     seat();
   }
@@ -180,6 +184,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   }
   /** Not turned off by the viewer: the page's own sound comes back, music and all, so nothing may play. */
   function quiet() {
+    still.forget();
     for (const media of everything()) if (!media.paused) media.pause();
   }
   function finish() {

@@ -1,5 +1,5 @@
 // The button. Starts and stops cleaning a tab, and keeps the button's face true.
-const PAGE = ["page/captions.js", "page/ahead.js", "page/hold.js", "page/pill.js", "page/page.js"];
+const PAGE = ["page/still.js", "page/captions.js", "page/ahead.js", "page/hold.js", "page/pill.js", "page/page.js"];
 
 const FACE = {
   loading: ["…", "#5b6b63", "Getting ready"],
@@ -87,10 +87,17 @@ async function standStill(tabId, still) {
   const act = (still) => {
     if (still) {
       globalThis.stoodStill = [...document.querySelectorAll("video, audio")].filter((media) => !media.paused);
-      for (const media of globalThis.stoodStill) media.pause();
-    } else for (const media of globalThis.stoodStill ?? []) media.play().catch(() => {});
+      for (const media of globalThis.stoodStill) globalThis.musicRemover.still.pause(media);
+    } else for (const media of globalThis.stoodStill ?? []) globalThis.musicRemover.still.play(media);
   };
-  return chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: act, args: [still] }).then(() => true, () => false);
+  const target = { tabId, allFrames: true };
+  try {
+    await chrome.scripting.executeScript({ target, files: ["page/still.js"] });
+    await chrome.scripting.executeScript({ target, func: act, args: [still] });
+    return true;
+  } catch {
+    return false;
+  }
 }
 async function addToPage(tabId) {
   // Frames from other sites are only included if the viewer allowed it.

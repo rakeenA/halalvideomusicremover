@@ -4,7 +4,7 @@ export { sleep };
 
 export async function stage(roots = {}, { pretend = !!process.env.PRETEND } = {}) {
   const web = await serve({ "/pages/": "test/pages", "/shorts/": "test/pages", "/media/": "test/browser/media", ...roots });
-  const chrome = await open({ extension: "extension", headless: !process.env.SHOW });
+  const chrome = await open({ extension: "extension", headless: !process.env.SHOW, args: ["--disable-audio-output"] });
   const errors = [];
   let tabs = 0;
   chrome.on((message) => {

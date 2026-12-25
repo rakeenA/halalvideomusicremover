@@ -10,6 +10,7 @@
     feed: ["Music removed", "Quick mode, because short videos follow one another here."],
     slow: ["Music removed", "Quick mode, because this computer is too busy or too slow for the cleanest voices."],
     loose: ["Music removed", "Quick mode, because this video's picture can't be held back."],
+    muted: ["Video is muted", "Turn its sound on to hear the voices, without the music."],
     embed: ["Music removed", "This video sits inside another site's player. Allow it once to get the cleanest voices here."],
     failed: ["Sound is off", "Something went wrong, so this tab is silent and no music gets through. Try again, or turn off to get the page's own sound back, music included."],
     locked: ["Not possible here", "This site locks its video, so it can't be cleaned. The tab is silent now. Turn off to hear it as usual, music included."],
@@ -24,7 +25,7 @@
       .bad .dot { background: #f0a27c }
       @keyframes turn { to { rotate: 1turn } }
       @media (prefers-reduced-motion: reduce) { .busy .dot { animation-duration: 3s } .pill { transition: none } }
-      .name { margin-right: 6px }
+      .name { margin-right: 6px } .top { white-space: nowrap }
       button { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; border-radius: 12px; padding: 4px 11px; background: #ffffff1f }
       button:hover { background: #ffffff33 } button:active { background: #ffffff26 }
       button:focus-visible { outline: 2px solid #9be0bd; outline-offset: 1px }
