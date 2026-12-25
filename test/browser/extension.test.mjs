@@ -267,8 +267,10 @@ test("moving to a second tab leaves the first one paused and muted", { timeout: 
   await page.run("v.muted = true; v.play(); 1");
   await click();
   await s.playing();
-  await s.until("its sound to be allowed again", async () => (await muted()).length === before.length);
+  await s.until("its video to go on", () => page.run("!v.paused"));
   await off();
+  // While a tab is captured Chrome calls it muted, whoever did it. Now it has to be free again.
+  await s.until("its sound to be allowed again", async () => (await muted()).length === before.length, 8000);
 });
 
 test("nothing went wrong unseen", () => assert.deepEqual(s.errors, []));

@@ -37,6 +37,7 @@ export async function stage(roots = {}, { pretend = !!process.env.PRETEND } = {}
     async press(page) {
       const worker = await chrome.attach((target) => target.type === "service_worker" && target.url.includes(chrome.extensionId));
       await worker.run(`globalThis.quiet = true; globalThis.pretend = ${pretend}`);
+      await chrome.send("Target.activateTarget", { targetId: page.id }); // people click in the tab they see
       const answer = await chrome.press(page.id);
       await chrome.fullSpeed().catch(() => {});
       return answer;

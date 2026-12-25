@@ -124,7 +124,10 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   }
   if (off) {
     chrome.storage.session.remove("cleaning");
-    if (["you", "failed", "again"].includes(by)) face(tabId, null);
+    if (["you", "failed", "again"].includes(by)) {
+      face(tabId, null);
+      if (by === "you") free(tabId);
+    }
     else mute(tabId, by);
   }
   if (allow) chrome.windows.create({ url: chrome.runtime.getURL(`pages/allow.html?tab=${tabId}`), type: "popup", width: 460, height: 420 });
@@ -136,7 +139,8 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 // ---- when cleaning ends, but nobody asked for the music back ----
 async function mute(tabId, why) {
   const { muted = {} } = await chrome.storage.session.get("muted");
-  await chrome.storage.session.set({ muted: { ...muted, [tabId]: why } });
+  const { touched = [] } = await chrome.storage.session.get("touched");
+  await chrome.storage.session.set({ muted: { ...muted, [tabId]: why }, touched: [...new Set([...touched, tabId])] });
   await chrome.tabs.update(tabId, { muted: true }).catch(() => {}); // closed
   await face(tabId, "muted");
 }
@@ -146,6 +150,16 @@ async function unmute(tabId) {
   delete muted[tabId];
   await chrome.storage.session.set({ muted });
   await chrome.tabs.update(tabId, { muted: false }).catch(() => {});
+}
+/** Turned off by the viewer. When a capture ends, Chrome can bring back a mute from before it: lift ours for good. */
+async function free(tabId) {
+  const { touched = [] } = await chrome.storage.session.get("touched");
+  if (!touched.includes(tabId)) return;
+  await chrome.storage.session.set({ touched: touched.filter((id) => id !== tabId) });
+  for (const wait of [300, 1200]) {
+    await new Promise((done) => setTimeout(done, wait));
+    await chrome.tabs.update(tabId, { muted: false }).catch(() => {});
+  }
 }
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "sound") return;
