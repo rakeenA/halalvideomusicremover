@@ -46,12 +46,17 @@ async function toggle(tab) {
     if (await hasSound()) await sound({ do: "stop" }).catch(() => {});
     return face(tab.id, null);
   }
-  const current = (await hasSound()) ? await sound({ do: "status" }) : null;
-  if (current?.tabId === tab.id) return sound({ do: "stop" });
-  await begin(tab);
-}
-async function begin(tab) {
+  // Said before anything else happens: the next click may already be on its way.
   const mine = (starting = { id: tab.id, cancelled: false });
+  try {
+    const current = (await hasSound()) ? await sound({ do: "status" }) : null;
+    if (current?.tabId === tab.id) return await sound({ do: "stop" });
+    if (!mine.cancelled) await begin(tab, mine);
+  } finally {
+    if (starting === mine) starting = null;
+  }
+}
+async function begin(tab, mine) {
   let held = false;
   await face(tab.id, "loading");
   try {
@@ -78,7 +83,7 @@ async function begin(tab) {
     if (status?.tabId === tab.id) await sound({ do: "stop" }).catch(() => {});
     if (!mine.cancelled) await sorry(tab, error);
   } finally {
-    if (starting === mine) starting = null;
+    if (mine.cancelled && held) await standStill(tab.id, false); // the viewer said no: the page is theirs again
     if (mine.cancelled) await face(tab.id, null);
   }
 }

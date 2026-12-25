@@ -5,11 +5,16 @@ export { sleep };
 export async function stage(roots = {}, { pretend = !!process.env.PRETEND } = {}) {
   const web = await serve({ "/pages/": "test/pages", "/shorts/": "test/pages", "/media/": "test/browser/media", ...roots });
   const chrome = await open({ extension: "extension", headless: !process.env.SHOW, args: ["--disable-audio-output"] });
-  const errors = [];
+  const errors = [], told = new Set();
   let tabs = 0;
   chrome.on((message) => {
-    if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
-    if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") errors.push(message.params.args.map((arg) => arg.value ?? arg.description).join(" "));
+    const { method, params } = message, thrown = method === "Runtime.exceptionThrown";
+    if (!thrown && !(method === "Runtime.consoleAPICalled" && params.type === "error")) return;
+    // Chrome tells the same story again to everyone who starts to listen.
+    if (told.has(params.timestamp)) return;
+    told.add(params.timestamp);
+    const what = thrown ? (params.exceptionDetails.exception?.description ?? params.exceptionDetails.text) : params.args.map((arg) => arg.value ?? arg.description).join(" ");
+    errors.push(`${new Date(params.timestamp).toISOString().slice(11, 23)} ${what}`);
   });
   const keep = setInterval(() => chrome.fullSpeed().catch(() => {}), 4000);
   let off;
@@ -41,6 +46,15 @@ export async function stage(roots = {}, { pretend = !!process.env.PRETEND } = {}
       const answer = await chrome.press(page.id);
       await chrome.fullSpeed().catch(() => {});
       return answer;
+    },
+    /** A nervous double click: the second lands before the first has done anything. */
+    async pressTwice(page) {
+      const worker = await chrome.attach((target) => target.type === "service_worker" && target.url.includes(chrome.extensionId));
+      await worker.run(`globalThis.quiet = true; globalThis.pretend = ${pretend}`);
+      await chrome.send("Target.activateTarget", { targetId: page.id });
+      const all = await chrome.targets(), { url } = all.find((target) => target.targetId === page.id), tab = all.find((target) => target.type === "tab" && target.url === url);
+      const click = () => chrome.send("Extensions.triggerAction", { id: chrome.extensionId, targetId: tab.targetId });
+      await Promise.all([click(), click()]);
     },
     /** Sound really going out, in the mode we wait for. */
     async playing(mode) {

@@ -290,6 +290,22 @@ fresh("a second click while it is starting turns it off again, completely", { ti
   await off();
 });
 
+fresh("two clicks at the very same moment leave it off, without an error", { timeout: 60000 }, async () => {
+  page = await s.show("/pages/video.html");
+  await page.run("v.muted = true; v.play(); 1");
+  const before = s.errors.length, windows = async () => (await s.chrome.targets()).filter((target) => target.url.includes("sorry.html")).length;
+  await s.pressTwice(page);
+  await sleep(3000);
+  assert.deepEqual(s.errors.slice(before), []);
+  assert.equal(await windows(), 0, "it says it failed");
+  const open = (await s.chrome.targets()).some((target) => target.url.endsWith("offscreen.html"));
+  assert.equal(open ? await s.status() : null, null, "it is on");
+  assert.equal(await page.run("v.paused"), false, "the video was left paused");
+  await click();
+  await s.playing();
+  await off();
+});
+
 fresh("a new address in the same page changes nothing", { timeout: 60000 }, async () => {
   await begin("/pages/video.html"); // in whatever mode the computer manages just now
   await s.until("a settled mode", async () => (await s.status()).state === "on");
