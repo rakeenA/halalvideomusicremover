@@ -56,7 +56,7 @@ test("one click: music goes, voices stay, picture and sound together", { timeout
   const heard = await s.listen(12);
   t.diagnostic(`status: ${JSON.stringify(await s.status())}, picture: ${JSON.stringify(await page.run("({ flashes: flashes.length, paused: v.paused, at: v.currentTime, muted: v.muted })"))}, in ${loud(heard.in).toFixed(0)} dB, out ${loud(heard.out).toFixed(0)} dB, ${(heard.out.length / heard.rate).toFixed(1)} s heard`);
   if (!(await s.status()).measured) t.diagnostic("the capture lag could not be measured");
-  const flashes = await page.run("flashes"), words = beginnings(heard.out, heard.rate, Math.max(0.02, Math.max(...heard.out) * 0.12)).map((at) => heard.at + at * 1000);
+  const flashes = await page.run("flashes"), words = beginnings(heard.out, heard.rate, Math.max(0.02, heard.out.reduce((most, v) => Math.max(most, Math.abs(v)), 0) * 0.12)).map((at) => heard.at + at * 1000);
   const apart = flashes.map((flash) => words.map((word) => word - flash).sort((a, b) => Math.abs(a) - Math.abs(b))[0]).filter((d) => Math.abs(d) < 900).sort((a, b) => a - b);
   t.diagnostic(`sound after picture, ms: ${apart.map(Math.round).join(" ")}`);
   assert.ok(apart.length >= 3, `heard ${words.length} words and saw ${flashes.length} flashes`);
@@ -251,19 +251,22 @@ test("a new address in the same page changes nothing", { timeout: 60000 }, async
   await off();
 });
 
-test("moving to a second tab leaves the first one paused and muted", { timeout: 90000 }, async () => {
+test("moving to a second tab leaves the first one paused and muted", { timeout: 90000 }, async (t) => {
+  const worker = await s.chrome.attach((target) => target.type === "service_worker" && target.url.includes(s.chrome.extensionId));
+  const muted = () => worker.run('chrome.tabs.query({}).then((tabs) => tabs.filter((tab) => tab.mutedInfo.muted).map((tab) => tab.id))');
+  t.diagnostic(`muted before: ${JSON.stringify(await worker.run('chrome.storage.session.get("muted")'))}`);
+  const before = await muted();
   await begin("/pages/video.html");
   const first = page;
   await begin("/pages/video.html?second");
   await s.until("the first tab to be quiet", () => first.run("v.paused"));
-  const worker = await s.chrome.attach((target) => target.type === "service_worker" && target.url.includes(s.chrome.extensionId));
-  assert.equal((await worker.run('chrome.tabs.query({}).then((tabs) => tabs.filter((tab) => tab.mutedInfo.muted).length)')), 1);
+  assert.equal((await muted()).length, before.length + 1);
   await off();
   page = first;
   await page.run("v.muted = true; v.play(); 1");
   await click();
   await s.playing();
-  await s.until("its sound to be allowed again", () => worker.run('chrome.tabs.query({}).then((tabs) => tabs.every((tab) => !tab.mutedInfo.muted))'));
+  await s.until("its sound to be allowed again", async () => (await muted()).length === before.length);
   await off();
 });
 
