@@ -32,6 +32,8 @@ export async function stage() {
       return page;
     },
     async press(page) {
+      const worker = await chrome.attach((target) => target.type === "service_worker" && target.url.includes(chrome.extensionId));
+      await worker.run("globalThis.quiet = true");
       const answer = await chrome.press(page.id);
       await chrome.fullSpeed().catch(() => {});
       return answer;

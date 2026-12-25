@@ -25,10 +25,10 @@ chrome.runtime.onConnect.addListener((port) => {
   else port.postMessage({ off: true });
 });
 
-async function start({ streamId, tabId, choice }) {
+async function start({ streamId, tabId, choice, quiet }) {
   session?.stop("moved");
   clearTimeout(idle);
-  session = new Session(tabId, choice);
+  session = new Session(tabId, choice, quiet);
   try {
     await session.open(streamId);
   } catch (error) {
@@ -76,8 +76,9 @@ class Engine {
 }
 
 class Session {
-  constructor(tabId, choice = "auto") {
-    Object.assign(this, { tabId, choice, state: "loading", mode: null, plan: null, pages: new Map(), counts: { late: 0, played: 0 }, work: null });
+  constructor(tabId, choice = "auto", quiet = false) {
+    // `quiet` is for the tests: everything works, but no sound reaches the loudspeaker.
+    Object.assign(this, { tabId, choice, quiet, state: "loading", mode: null, plan: null, pages: new Map(), counts: { late: 0, played: 0 }, work: null });
     this.behind = 0;
     this.volumes = [];
     this.heardPage = new Promise((yes) => (this.pageSpoke = yes));
@@ -99,7 +100,7 @@ class Session {
     const wire = new MessageChannel();
     engine.small.postMessage({ pipe: wire.port1 }, [wire.port1]);
     this.node.port.postMessage({ pipe: wire.port2 }, [wire.port2]);
-    this.volume = new GainNode(context, { gain: globalThis.quietTests ? 0 : 1 });
+    this.volume = new GainNode(context, { gain: this.quiet ? 0 : 1 });
     context.createMediaStreamSource(this.stream).connect(this.node).connect(this.volume).connect(context.destination);
     await context.resume();
     // Let the page say what it is playing before choosing.
@@ -205,7 +206,7 @@ class Session {
     if (volume == null || volume === this.volumes.at(-1)?.volume) return;
     this.volumes.push({ volume, at: performance.now() });
     const apply = () => {
-      if (this.stopped || !this.volume || globalThis.quietTests) return;
+      if (this.stopped || !this.volume || this.quiet) return;
       const then = performance.now() - ((this.plan?.delay ?? 0) / RATE + CAPTURE_LAG) * 1000;
       while (this.volumes.length > 1 && this.volumes[1].at <= then) this.volumes.shift();
       const now = this.volumes.at(-1).volume, was = this.volumes[0].volume;

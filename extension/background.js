@@ -49,7 +49,7 @@ async function begin(tab) {
     const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
     await openSound();
     const { choice } = await chrome.storage.local.get({ choice: "auto" });
-    const started = sound({ do: "start", streamId, tabId: tab.id, choice });
+    const started = sound({ do: "start", streamId, tabId: tab.id, choice, quiet: globalThis.quiet });
     await addToPage(tab.id);
     await started;
   } catch (error) {

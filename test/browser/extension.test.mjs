@@ -14,13 +14,21 @@ const held = (page) => page.run(`(() => {
   const a = c.getBoundingClientRect(), b = v.getBoundingClientRect();
   return { off: Math.max(...["left", "top", "width", "height"].map((side) => Math.abs(a[side] - b[side]))), width: c.width };
 })()`);
+// The tests must not be heard: a page only gets its voice while its tab is captured.
+const hush = (muted) => page.run(`(() => { const all = (w) => { try { if (w.v) w.v.muted = ${muted}; for (let i = 0; i < w.frames.length; i++) all(w.frames[i]); } catch {} }; all(window); })()`);
+const click = async () => {
+  assert.deepEqual(await s.press(page), { ok: true });
+  await hush(false);
+};
 const begin = async (path, wanted) => {
   page = await s.show(path);
-  await page.run("window.v?.play()");
-  assert.deepEqual(await s.press(page), { ok: true });
+  await page.run("if (window.v) { v.muted = true; v.play(); }");
+  await click();
   return s.playing(wanted);
 };
 const off = async () => {
+  await page.run('for (const video of document.querySelectorAll("video")) video.muted = true');
+  await hush(true);
   if (await s.status()) await s.press(page);
   await s.until("off", async () => !(await s.status()));
 };
@@ -119,18 +127,20 @@ test("short videos in a feed use quick mode", { timeout: 60000 }, async () => {
 test("a player from another site is cleaned in quick mode", { timeout: 60000 }, async () => {
   page = await s.show("/pages/inside.html");
   const inner = await s.chrome.attach((target) => target.type === "iframe" && target.url.includes("localhost"));
-  await inner.run("v.play()");
-  await s.press(page);
+  await inner.run("v.muted = true; v.play()");
+  await click();
+  await inner.run("v.muted = false");
   const status = await s.playing("quick");
   if (mode === "clean") assert.equal(status.reason, "loose");
+  await inner.run("v.muted = true");
   await off();
 });
 
 test("a player in a frame of the same site is held too", { timeout: 60000 }, async () => {
   page = await s.show("/pages/inside.html?same");
   await s.until("the frame", () => page.run("f.contentWindow.v?.readyState > 2"));
-  await page.run("f.contentWindow.v.play()");
-  await s.press(page);
+  await page.run("f.contentWindow.v.muted = true; f.contentWindow.v.play(); 1");
+  await click();
   await s.playing(mode);
   await s.until("the held picture", () => page.run(`!!f.contentDocument.querySelector('${HELD}')`));
   await off();
@@ -149,7 +159,7 @@ test("moving to another page never lets the music through", { timeout: 90000 }, 
   await sleep(1500);
   await page.run('location.href = "/pages/two.html"');
   await s.until("the next page", () => page.run('document.readyState === "complete" && !!window.silent').catch(() => false));
-  await page.run("silent.muted = false; silent.play()");
+  await page.run("silent.muted = false; silent.play(); 1");
   const heard = await listening;
   t.diagnostic(`in ${loud(heard.in).toFixed(0)} dB, out ${loud(heard.out).toFixed(0)} dB`);
   assert.ok(loud(heard.out) < loud(heard.in) - 15);
