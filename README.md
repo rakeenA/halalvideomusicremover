@@ -44,7 +44,7 @@ Fourteen 30-second clips, eight in English and six in South Asian languages, wit
 | | Music left, speech over music | Voice clarity | Music left, film scenes | Voice clarity |
 | --- | --- | --- | --- | --- |
 | NoMusic 3.1.1 | -22.7 dB (-16.3) | 0.82 (0.63) | -26.9 dB (-17.3) | 0.53 (0.20) |
-| **Cleanest** | **-26.8 dB (-20.1)** | **0.92 (0.83)** | **-27.5 dB (-20.6)** | **0.66 (0.43)** |
+| **Cleanest** | **-26.8 dB (-20.1)** | **0.92 (0.83)** | **-27.5 dB (-20.9)** | **0.66 (0.43)** |
 | Quick | -21.1 dB (-16.0) | 0.84 (0.69) | | |
 | Quick, light model for very slow computers | -17.4 dB (-12.0) | 0.75 (0.63) | | |
 
@@ -66,7 +66,7 @@ There were no gaps, picture and sound ran 3.1 seconds late together, and the sco
 
 ## What hasn't been tried
 
-- **Most websites, and long videos.** A test program tried a few videos: Facebook in the cleanest mode for 32 seconds, Instagram reels and TikTok in quick mode for 40 seconds, and YouTube for 10 seconds with the real voice model, because YouTube stops videos in the test browser. Mostly signed out. A nine-minute film played twice in quick mode, with 0.07 seconds of sound lost in all. The cleanest mode has not been run for longer than about a minute.
+- **Most websites, and long videos.** A test program tried a few videos: Facebook in the cleanest mode for 32 seconds, Instagram reels and TikTok in quick mode for 40 seconds, and YouTube for 10 seconds with the real voice model, because YouTube stops videos in the test browser. Mostly signed out. A nine-minute film played twice in quick mode, with 0.07 seconds of sound lost in all. The cleanest mode played one film for nearly nine minutes, then dropped to quick mode when the laptop got busy, with about 3 seconds of sound lost at that point.
 - **"No wait" with the real voice model.** It has only run with the stand-in.
 - **A slow laptop.** We expect most to get Quick.
 - **Nasheeds and other singing**, beyond one voices-only nasheed: the cleanest mode lost none of it but made it a little less clear (0.83, where 1 is untouched).
@@ -76,6 +76,7 @@ There were no gaps, picture and sound ran 3.1 seconds late together, and the sco
 
 - **Locked videos.** Netflix, Disney+ and other sites that lock their videos (DRM) aren't supported. It says so and keeps the tab silent until you turn it off. We don't work around locks.
 - **Phones.** Chrome on phones has no extensions like this one.
+- **Every last scrap of music.** Now and then half a second gets through softly, mostly just after the music starts or when the model takes an instrument for a voice.
 - **Singing.** It keeps voices, so it keeps singers.
 - **Quran recitation in quick mode.** Parts of long, held sounds are turned down: clarity was 0.73 to 0.77 on two recordings of one recitation, with 6 to 8% of its moments nearly lost. The cleanest mode is much gentler (0.96, about 2%). There is no music to remove, so it's best to turn the extension off.
 - **Following a link to another website.** The sound stays cleaned, in quick mode. Click the button off and on for the cleanest voices there: Chrome only lets the extension touch the page you clicked on.

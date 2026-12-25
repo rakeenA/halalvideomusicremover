@@ -111,10 +111,10 @@ test("plans suit the computer", () => {
   for (const seconds of [0.1, 0.5, 0.9]) assert.equal(cleanest(seconds).every % HOP, 0);
 });
 
-/** Runs sound through the gate; `voice(second)` says when the pretend detector hears someone. */
+/** Runs sound through the gate; `voice(second)` says when the pretend detector hears someone, or how sure it is. */
 async function gated({ voice, original, kept, look = 10 }) {
   let blocks = 0;
-  const shut = gate(async () => (voice(blocks++ * 0.032) ? 0.9 : 0.01), look), out = [];
+  const shut = gate(async () => { const sign = voice(blocks++ * 0.032); return typeof sign === "number" ? sign : sign ? 0.9 : 0.01; }, look), out = [];
   for (let at = 0; at + HOP <= kept.length; at += HOP) out.push(...(await shut(original.subarray(at, at + HOP), kept.subarray(at, at + HOP), kept.subarray(at, at + HOP)))[0]);
   return out.slice(look * HOP);
 }
@@ -124,6 +124,13 @@ test("the gate closes on leftovers when nobody speaks, and opens before a voice 
   assert.ok(loudness(out.slice(2 * RATE, 4 * RATE)) < loudness(left) * 0.05, "still audible");
   assert.ok(loudness(out.slice(5 * RATE, 7 * RATE)) > loudness(left) * 0.98, "the voice was cut");
   assert.ok(loudness(out.slice(4.95 * RATE, 5 * RATE)) > loudness(left) * 0.9, "it opened too late");
+});
+test("after a silence, a faint sign of a voice opens the gate only partly", async () => {
+  const music = noise(8 * RATE), left = music.map((v) => v * 0.2);
+  const faint = await gated({ original: music, kept: left, voice: (t) => (t > 5 ? 0.3 : 0) }), clear = await gated({ original: music, kept: left, voice: (t) => (t > 5 ? (t < 5.1 ? 0.9 : 0.3) : 0) });
+  const share = (out) => loudness(out.slice(6 * RATE, 7 * RATE)) / loudness(left);
+  assert.ok(share(faint) > 0.2 && share(faint) < 0.3, `${share(faint)}`);
+  assert.ok(share(clear) > 0.98, "a voice once heard clearly keeps it open");
 });
 test("the gate never touches a voice with nothing behind it, even one the detector misses", async () => {
   const voice = noise(5 * RATE), out = await gated({ original: voice, kept: voice, voice: () => false });

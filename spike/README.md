@@ -30,7 +30,7 @@ Graphics do not help: the LSTMs alone take 3.0 s on Intel graphics (0.74 s on th
 | Median (worst clip) | Music left, speech | Accuracy | Clarity | Music left, film | Clarity | Music alone |
 | --- | --- | --- | --- | --- | --- | --- |
 | NoMusic 3.1.1 | -22.7 (-16.3) | 7.4 (1.6) | 0.82 (0.63) | -26.9 (-17.3) | 0.53 (0.20) | -20.3 (-15.5) |
-| Cleanest | -26.8 (-20.1) | 18.1 (7.9) | 0.92 (0.83) | -27.5 (-20.6) | 0.66 (0.43) | -35.2 (-16.2) |
+| Cleanest | -26.8 (-20.1) | 18.1 (7.9) | 0.92 (0.83) | -27.5 (-20.9) | 0.66 (0.43) | -42.8 (-21.2) |
 | Quick | -21.1 (-16.0) | 13.4 (4.9) | 0.84 (0.69) | not scored | not scored | not scored |
 | Quick, light model | -17.4 (-12.0) | 11.4 (5.0) | 0.75 (0.63) | not scored | not scored | not scored |
 

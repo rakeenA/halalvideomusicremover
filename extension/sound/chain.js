@@ -30,8 +30,8 @@ export function quickChain({ newSpeech, newDetector }) {
  */
 export function voiceOnly(detect) {
   const HOLD = Math.round((5 * RATE) / HOP), REFERENCE = HOLD * 2, SECOND = Math.round(RATE / HOP), PAUSE = (0.45 * RATE) / HOP;
-  const listen = ear(detect, 0.5), removed = new Float64Array(HOLD).fill(Infinity), levels = new Float64Array(REFERENCE);
-  let count = 0, short = 0, level = 0;
+  const listen = ear(detect), removed = new Float64Array(HOLD).fill(Infinity), levels = new Float64Array(REFERENCE);
+  let count = 0, short = 0, level = 0, since = Infinity;
   return async (left, right, original, raw) => {
     const voice = middle([left, right]);
     let out = 0, kept = 0;
@@ -47,8 +47,9 @@ export function voiceOnly(detect) {
     const share = 10 * Math.log10(removed.reduce((a, b) => Math.max(a, b)) / (levels.reduce((a, b) => Math.max(a, b)) + 1e-9));
     // Sure when less than a hundredth of the voice was taken out, not at all from a twenty-fifth.
     const alone = 1 - Math.min(1, Math.max(0, (share + 20) / 6));
-    if (!alone) return 0; // with music, that settles it: no need to spend time listening
-    return (await listen(voice)) > PAUSE ? 0 : alone;
+    if (!alone) return (since = Infinity), 0; // with music, that settles it: no need to spend time listening
+    since = (await listen(voice)) >= 0.5 ? 0 : since + 1;
+    return since > PAUSE ? 0 : alone;
   };
 }
 
