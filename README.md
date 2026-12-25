@@ -38,7 +38,17 @@ A small sign on the video says what is happening. The extension picks the best o
 
 ## How good is it?
 
-@@NUMBERS@@
+Fourteen 30-second clips, eight in English and six in South Asian languages, with music and sound effects, against [NoMusic](https://github.com/mohamedsadiqaguenaou/NoMusic), the best free extension we know that also works on any site. Typical result, worst clip in brackets.
+
+| | Music left, speech over music | Voice clarity | Music left, film scenes | Voice clarity |
+| --- | --- | --- | --- | --- |
+| NoMusic 3.1.1 | -22.7 dB (-16.3) | 0.82 (0.63) | -26.9 dB (-17.3) | 0.53 (0.20) |
+| **Cleanest** | **-26.8 dB (-20.1)** | **0.92 (0.83)** | **-27.5 dB (-20.6)** | **0.66 (0.43)** |
+| Quick | -21.1 dB (-16.0) | 0.84 (0.69) | | |
+
+Music left: -20 dB means a hundredth of its energy remains. Voice clarity (ESTOI) runs from 0 to 1.
+
+Cleanest keeps voices much clearer. Quick is about level with NoMusic. The clips went through the same code the extension runs, as files, not as live recordings. Several clips share the same music, so this is fewer than fourteen different pieces.
 
 ## What it can't do
 
