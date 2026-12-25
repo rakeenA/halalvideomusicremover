@@ -71,6 +71,8 @@ node test/browser/make-media.mjs
 node --test test/browser/extension.test.mjs
 ```
 
+The browser tests use the real models. On a slow or busy computer the cleanest mode never starts, so set `PRETEND=1` to put a stand-in where the big model goes and check everything around it.
+
 [How it works](docs/how-it-works.md) explains the design. [spike/](spike/) holds the experiments behind it, and the scripts that made the numbers above.
 
 ## Credits

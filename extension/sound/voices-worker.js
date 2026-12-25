@@ -9,7 +9,7 @@ self.onmessage = async ({ data }) => {
     ort.env.logLevel = "error";
     // Chrome lets extension pages share memory between threads without cross-origin isolation.
     ort.env.wasm.numThreads = typeof SharedArrayBuffer === "undefined" ? 1 : data.threads;
-    const separate = await loadVoices(ort, file("../models/voices.onnx"));
+    const separate = data.pretend ? async (stereo) => stereo.map((channel) => channel.slice()) : await loadVoices(ort, file("../models/voices.onnx"));
     // How fast is this computer? The first run also compiles, so it doesn't count.
     const hum = () => [0, 1].map(() => Float32Array.from({ length: WINDOW }, (_, i) => 0.05 * Math.sin(i * 0.05)));
     const times = [];

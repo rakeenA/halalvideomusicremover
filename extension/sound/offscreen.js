@@ -31,10 +31,10 @@ chrome.runtime.onConnect.addListener((port) => {
   else port.postMessage({ off: true });
 });
 
-async function start({ streamId, tabId, choice, quiet }) {
+async function start({ streamId, tabId, choice, quiet, pretend }) {
   session?.stop(session.tabId === tabId ? "again" : "moved");
   clearTimeout(idle);
-  const mine = (session = new Session(tabId, choice, quiet));
+  const mine = (session = new Session(tabId, choice, quiet, pretend));
   try {
     await mine.open(streamId);
   } catch (error) {
@@ -74,7 +74,7 @@ class Engine {
     session?.fail(why);
   }
   /** Loads the big model and times it. Resolves to the best plan for this computer, or null if it is too slow. */
-  cleanest() {
+  cleanest(pretend) {
     return (this.plan ??= new Promise((yes) => {
       this.large = this.hire("voices-worker.js", async ({ seconds }) => {
         this.speed = { window: seconds, hop: await this.ready };
@@ -83,15 +83,16 @@ class Engine {
       });
       const wire = new MessageChannel();
       this.small.postMessage({ big: wire.port1 }, [wire.port1]);
-      this.large.postMessage({ port: wire.port2, threads: threads() }, [wire.port2]);
+      this.large.postMessage({ port: wire.port2, threads: threads(), pretend }, [wire.port2]);
     }));
   }
 }
 
 class Session {
-  constructor(tabId, choice = "auto", quiet = false) {
-    // `quiet` is for the tests: everything works, but no sound reaches the loudspeaker.
-    Object.assign(this, { tabId, choice, quiet, state: "loading", mode: null, plan: null, pages: new Map(), counts: { late: 0, played: 0 }, work: null });
+  constructor(tabId, choice = "auto", quiet = false, pretend = false) {
+    // Both are for the tests. `quiet`: no sound reaches the loudspeaker. `pretend`: a stand-in for the
+    // big model answers at once, to check everything around it on a computer of any speed.
+    Object.assign(this, { tabId, choice, quiet, pretend, state: "loading", mode: null, plan: null, pages: new Map(), counts: { late: 0, played: 0 }, work: null });
     this.behind = 0;
     this.patience = 0; // which of the quick plans
     this.volumes = [];
@@ -204,7 +205,7 @@ class Session {
     if (this.preparing) return;
     this.preparing = true;
     this.update();
-    this.cleanest = await engine.cleanest();
+    this.cleanest = await engine.cleanest(this.pretend);
     if (this.stopped) return;
     this.preparing = false;
     this.slow = !this.cleanest;

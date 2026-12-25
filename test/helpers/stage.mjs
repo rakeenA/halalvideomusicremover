@@ -2,7 +2,7 @@
 import { open, serve, sleep } from "./browser.mjs";
 export { sleep };
 
-export async function stage(roots = {}) {
+export async function stage(roots = {}, { pretend = !!process.env.PRETEND } = {}) {
   const web = await serve({ "/pages/": "test/pages", "/shorts/": "test/pages", "/media/": "test/browser/media", ...roots });
   const chrome = await open({ extension: "extension", headless: !process.env.SHOW });
   const errors = [];
@@ -36,7 +36,7 @@ export async function stage(roots = {}) {
     },
     async press(page) {
       const worker = await chrome.attach((target) => target.type === "service_worker" && target.url.includes(chrome.extensionId));
-      await worker.run("globalThis.quiet = true");
+      await worker.run(`globalThis.quiet = true; globalThis.pretend = ${pretend}`);
       const answer = await chrome.press(page.id);
       await chrome.fullSpeed().catch(() => {});
       return answer;

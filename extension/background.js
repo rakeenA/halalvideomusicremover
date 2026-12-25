@@ -59,7 +59,7 @@ async function begin(tab) {
     await openSound();
     const { choice } = await chrome.storage.local.get({ choice: "auto" });
     if (mine.cancelled) return;
-    const started = sound({ do: "start", streamId, tabId: tab.id, choice, quiet: globalThis.quiet });
+    const started = sound({ do: "start", streamId, tabId: tab.id, choice, quiet: globalThis.quiet, pretend: globalThis.pretend });
     await addToPage(tab.id);
     await started;
     if (mine.cancelled) return await sound({ do: "stop" });
