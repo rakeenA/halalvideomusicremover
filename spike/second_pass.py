@@ -2,6 +2,7 @@
 import json, sys, numpy as np
 import compare as c
 from scipy.signal import stft, istft
+import full_speed; full_speed.full()
 clips = [f"dnr/eng/{i:06d}" for i in range(8)] + [f"dnr/inc/{i:06d}" for i in range(6)]
 def soften(before, after, floor_db):  # only turn down, never by more than the floor
     f = dict(fs=c.R, nperseg=2048, noverlap=1536); B, A = stft(before, **f)[2], stft(after, **f)[2]
