@@ -77,7 +77,7 @@ class Engine {
   cleanest(pretend) {
     return (this.plan ??= new Promise((yes) => {
       this.large = this.hire("voices-worker.js", async ({ seconds }) => {
-        this.speed = { window: seconds, hop: await this.ready };
+        this.speed = { window: seconds, hop: Math.min(await this.ready, pretend ? 0.002 : 1) };
         this.early = early(seconds, this.speed.hop, EVERY);
         yes(cleanest(seconds, this.speed.hop));
       });
