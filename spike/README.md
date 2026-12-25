@@ -22,3 +22,15 @@ The second pass has not been run live yet.
 
 Browser speed for a 2 s window, processor only: 1 thread 2.6 s, 2 threads 1.3 s, 4 threads 0.8 s, 6 threads 0.65 s.
 Graphics do not help: the LSTMs alone take 3.0 s on Intel graphics (0.74 s on the RTX 3050).
+
+# The finished comparison
+
+`compare.py` with the extension's own last steps (`product.mjs`), against the full NoMusic, both stages. `table.py` prints it.
+
+| Median (worst clip) | Music left, speech | Accuracy | Clarity | Music left, film | Clarity | Music alone |
+| --- | --- | --- | --- | --- | --- | --- |
+| NoMusic 3.1.1 | -22.7 (-16.3) | 7.4 (1.6) | 0.82 (0.63) | -26.9 (-17.3) | 0.53 (0.20) | -20.3 (-15.5) |
+| Cleanest | -26.8 (-20.1) | 18.1 (7.9) | 0.92 (0.83) | -27.5 (-20.6) | 0.66 (0.43) | -35.2 (-16.2) |
+| Quick | -21.1 (-16.0) | 13.4 (4.9) | 0.84 (0.69) | not scored | not scored | not scored |
+
+Files fetched for this, each from its maker's own page: `rnnoise.wasm` (112 KB, BSD) and `fastenhancer_s/t.wasm` (1.2 MB) from NoMusic's repository, for comparison only; `fastenhancer_t/b/s/m/l.onnx` (8 MB in all, MIT code, see THIRD_PARTY.md for the weights) from FastEnhancer's release `onnx-48khz-v1`. Only T and S are used.
