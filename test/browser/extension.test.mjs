@@ -44,6 +44,11 @@ const fresh = (name, options, act) => run(name, options, async (t) => {
 test("one click: music goes, voices stay, picture and sound together", { timeout: 180000 }, async (t) => {
   await begin("/pages/video.html");
   await s.until("a decision", async () => { const now = await s.status(); return now.mode === "clean" || now.reason === "slow"; });
+  // Too slow just now? The extension itself looks again after 45 seconds. Here we don't wait that long.
+  for (let i = 0; i < 4 && (await s.status()).mode !== "clean"; i++) {
+    await sleep(5000);
+    await (await s.sound()).run("(async () => { const { session, engine } = tests; session.cleanest = await engine.timeAgain(); session.slow = !session.cleanest; session.decide(); })()");
+  }
   mode = (await s.playing()).mode;
   t.diagnostic(`${mode} mode, delay ${(await s.status()).delay.toFixed(2)} s`);
   await s.until("the held picture", async () => (await held(page))?.width);
@@ -304,8 +309,15 @@ fresh("a locked video is refused, and nothing is heard", { timeout: 60000 }, asy
   })()`);
   await s.until("refusal", async () => (await s.status()).state === "locked", 8000);
   assert.equal(await (await s.sound()).run("tests.session.stream.getAudioTracks()[0].readyState"), "live", "the tab's own sound came back");
-  // The next video, in the same place, isn't locked.
-  await page.run("v.setMediaKeys(null)");
+  // The next video, in the same place, isn't locked. Chrome lets a lock go only once its video is unloaded.
+  await page.run(`(async () => {
+    const { src } = v;
+    v.removeAttribute("src");
+    v.load();
+    await v.setMediaKeys(null);
+    v.src = src;
+    v.play();
+  })()`);
   await s.playing();
   await off();
 });

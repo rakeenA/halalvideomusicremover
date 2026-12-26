@@ -26,6 +26,10 @@ test("only web pages can be asked for, and one site at a time", () => {
   assert.deepEqual(JSON.parse(readFileSync("extension/manifest.json")).optional_host_permissions, ["http://*/*", "https://*/*"]);
   assert.match(text["extension/pages/allow.js"], /request\(\{ origins: \[`\$\{site\}\/\*`\] \}\)/);
 });
+test("the sound part and the page part can be lifted into another extension", () => {
+  // All they ask of Chrome. Icon, tabs, storage and permissions are background.js's business alone.
+  for (const [file, inside] of Object.entries(text)) if (/^extension\/(sound|page)\//.test(file)) for (const [, name] of inside.matchAll(/\bchrome\??\.(\w+)/g)) assert.ok(["runtime", "dom"].includes(name), `${file} uses chrome.${name}`);
+});
 test("the licences of what is built in come with it", () => {
   assert.match(readFileSync("extension/licences/ONNX-Runtime-ThirdPartyNotices.txt", "utf8"), /protobuf/i);
   assert.match(readFileSync("THIRD_PARTY.md", "utf8"), /Copyright \(C\) 2026[\s\S]*GPL-3\.0/);
