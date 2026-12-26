@@ -4,7 +4,7 @@
 
 **Watch videos without the music. The voices stay.**
 
-A free Chrome extension for your computer. Click its icon while a video plays: the music goes, people keep talking, and the picture stays in step. No account, no upload, no links to paste.
+A free Chrome extension for your computer. Click its icon while a video plays: the music goes, people keep talking, and the picture stays in step. No account, no upload, no links to paste. For now, installing it takes a terminal and Node.js.
 
 [Will it work for me?](#will-it-work-for-me) · [Install](#install) · [Use](#use) · [What it can't do](#what-it-cant-do) · [How good is it?](#how-good-is-it) · [Privacy](#privacy-and-permissions) · [For developers](#for-developers)
 
@@ -15,7 +15,8 @@ A free Chrome extension for your computer. Click its icon while a video plays: t
 | YouTube, Facebook, Instagram reels, TikTok | Yes, but each has only been [tried briefly](#what-hasnt-been-tried) |
 | Other websites | It should: it cleans the sound of the tab, whatever the site. Most haven't been tried |
 | Netflix, Disney+ and other locked videos | No |
-| A phone | No |
+| A phone, tablet or TV app | No |
+| Cartoons | Not tried. Expect most sound effects to go, and songs to stay |
 | A slow or busy computer | Yes, but less music goes and voices are less clear |
 | Quran recitation | Turn it off. There is no music to remove, and it can make parts too quiet |
 
@@ -66,10 +67,11 @@ It is silent for a moment while it gets ready. Then a small sign on the video sa
 - **A computer that is fully busy.** When even quick mode can't keep up, parts of the sound go missing, in gaps of about half a second. The sign says so. Music doesn't get through.
 - **Two tabs at once.** Starting it in a second tab stops it in the first, which is paused and muted. A sign there says so.
 - **A TV or another screen.** If you cast a video, the TV plays it by itself, music and all. So the extension pauses it and says why. This hasn't been tried with a real TV.
-- **Following a link to another website.** The sound stays cleaned, in quick mode. Click the icon off and on for the cleanest voices there.
+- **Following a link to another website.** The sound stays cleaned, in quick mode, but no sign appears there and a video sent to a TV isn't paused. Click the icon off and on for the sign and the cleanest voices.
 
 ### What hasn't been tried
 
+- **Version 3.0.3 in Chrome itself.** The results here come from earlier versions.
 - **Most websites, and most long videos.** A test program tried the four sites named above, for 10 to 40 seconds each.
 - **A slow laptop.** We expect most to get Quick.
 - **Nasheeds and other singing**, beyond one voices-only nasheed. The cleanest mode lost none of it but made it a little less clear (0.83, where 1 is untouched).
@@ -82,6 +84,7 @@ It is silent for a moment while it gets ready. Then a small sign on the video sa
 - Instagram reels and TikTok in quick mode for 40 seconds.
 - YouTube for 10 seconds with the real voice model, because YouTube stops videos in the test browser.
 - Mostly signed out.
+- A 31-minute video in quick mode, with version 3.0.2: 0.8 seconds of sound lost.
 - A nine-minute film played twice in quick mode, with 0.07 seconds of sound lost in all.
 - The cleanest mode played one film for nearly nine minutes, then dropped to quick mode when the laptop got busy, with about 3 seconds of sound lost at that point.
 
@@ -132,7 +135,7 @@ Chrome may warn that it can "read and change all your data on all websites". Tha
 | `activeTab` | Work in the tab where you click the icon, on the site you clicked on |
 | `tabCapture` | Take over that tab's sound to clean it |
 | `offscreen` | Clean the sound in a hidden page of its own |
-| `scripting` | Hold the picture back and show the small sign |
+| `scripting` | Hold the picture and captions back, pause and restart the video, and show the small sign. It notices that you use the mouse or a key, never which key |
 | `storage` | Remember that you agreed, and whether you chose Automatic or Always quick. Until Chrome closes, also which tabs it cleaned or muted |
 | One other site, *only if you allow it* | Get the cleanest voices in a player from that site inside another page. It asks for one site at a time, and only `http` and `https` pages. If you say no, that player is cleaned in quick mode |
 

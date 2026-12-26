@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Halal Music Remover",
   "version": "3.0.3",
-  "description": "Takes the music out of any video you are watching and keeps the voices. Works on your own computer: nothing is uploaded.",
+  "description": "Takes the music out of the video you are watching and keeps the voices. Works on your own computer: nothing is uploaded.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "tabCapture", "offscreen", "scripting", "storage"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
