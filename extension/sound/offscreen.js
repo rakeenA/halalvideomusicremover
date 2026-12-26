@@ -216,8 +216,13 @@ class Session {
         this.timed = true; // once is enough: a new page in this tab need not play it again
         this.blip = {};
         this.node?.port.postMessage({ listen: true });
-        // Not heard? Then the next page may try, one time.
-        setTimeout(() => { if (!this.base && !this.triedAgain) { this.triedAgain = true; this.timed = false; } }, 5000);
+        // Not heard, on a busy computer for example? Then once more, in this page or in the next one if that has come by now.
+        setTimeout(() => {
+          if (this.stopped || this.base !== undefined || this.triedAgain) return;
+          this.triedAgain = true;
+          this.timed = false;
+          this.pages.get(0)?.port.postMessage({ status: this.status(), again: true });
+        }, 5000);
       }
       if (message.blip) this.measure({ played: message.blip });
       // Sound from before the jump is still arriving; let it pass first.

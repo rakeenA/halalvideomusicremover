@@ -42,6 +42,20 @@ test("an ordinary video: the voice stays, the music goes, and the picture fits",
   assert.deepEqual(world.errors, []);
 }));
 
+test("the timing tone isn't heard the first time: it plays once more, and then the picture fits", () => life(async (world) => {
+  world.capture.lag = 0.32; // far from the usual value, so that only a measured one fits
+  const tab = world.tab(), video = tab.video(), { beeps } = tab.page;
+  let played = 0;
+  beeps.push = (beep) => (++played === 1 ? 0 : Array.prototype.push.call(beeps, beep));
+  await video.play();
+  await world.wait(1);
+  world.click(tab);
+  await world.wait(30);
+  assert.equal(played, 2);
+  together(world, tab, world.now - 12);
+  assert.deepEqual(world.errors, []);
+}));
+
 // ---- the sound stops ----
 for (const [what, how] of [
   ["stops, and goes on when asked", "asks"],

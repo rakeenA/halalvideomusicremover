@@ -44,12 +44,14 @@ const fresh = (name, options, act) => run(name, options, async (t) => {
 test("one click: music goes, voices stay, picture and sound together", { timeout: 180000 }, async (t) => {
   await begin("/pages/video.html");
   await s.until("a decision", async () => { const now = await s.status(); return now.mode === "clean" || now.reason === "slow"; });
+  const sums = async () => { const { late, played } = await s.status(); return { late, played }; }, start = await sums();
   // Too slow just now? The extension itself looks again after 45 seconds. Here we don't wait that long.
   for (let i = 0; i < 4 && (await s.status()).mode !== "clean"; i++) {
     await sleep(5000);
     await (await s.sound()).run("(async () => { const { session, engine } = tests; session.cleanest = await engine.timeAgain(); session.slow = !session.cleanest; session.decide(); })()");
   }
   mode = (await s.playing()).mode;
+  const tried = await sums();
   t.diagnostic(`${mode} mode, delay ${(await s.status()).delay.toFixed(2)} s`);
   await s.until("the held picture", async () => (await held(page))?.width);
   await sleep(4500);
@@ -83,6 +85,7 @@ test("one click: music goes, voices stay, picture and sound together", { timeout
   assert.ok(quietest(heard.out) < quietest(heard.in) - 10);
   assert.ok((await held(page)).off < 2, "the held picture is not where the video is");
   const now = await s.status();
+  for (const [name, from, to] of [["starting", { late: 0, played: 0 }, start], ["our own extra looks", start, tried], ["after that", tried, now]]) t.diagnostic(`late while ${name}: ${(to.late - from.late).toFixed(2)} of ${(to.played - from.played).toFixed(0)} s`);
   t.diagnostic(`late: ${now.late.toFixed(2)} of ${now.played.toFixed(0)} s, slices ${JSON.stringify(now.work)}`);
   assert.ok(now.late < now.played * 0.02, `${now.late} s of ${now.played} s came late`);
 });
@@ -271,7 +274,9 @@ fresh("before the viewer has agreed, a click only opens the page that asks", { t
 
 fresh("the timing tone plays once, and the next page uses what it found", { timeout: 90000 }, async (t) => {
   await begin("/pages/video.html");
-  const measured = await s.until("the measured delay", async () => { const now = await s.status(); return now.measured && now; }, 20000);
+  const measured = await s.until("the measured delay", async () => { const now = await s.status(); return now.measured && now; }, 20000).catch(async (error) => {
+    throw new Error(`${error.message} ${await (await s.sound()).run("JSON.stringify({ blip: tests.session.blip, again: tests.session.triedAgain })")}`);
+  });
   await page.run('location.href = "/pages/two.html"');
   await s.until("the next page", () => page.run('document.readyState === "complete" && !!window.silent').catch(() => false));
   await (await s.sound()).run('window.asked = 0; tests.session.pages.get(0).port.onMessage.addListener((message) => { if (message.listen || message.blip) window.asked++; }); 1');
@@ -324,8 +329,9 @@ fresh("a locked video is refused, and nothing is heard", { timeout: 60000 }, asy
 
 fresh("a second player that can't be seen is heard while the first is paused", { timeout: 90000 }, async (t) => {
   if (mode !== "clean") return t.skip("only the cleanest mode stands still");
+  const old = new Set((await s.chrome.targets()).map((target) => target.targetId)); // earlier tests left tabs with such a player open
   page = await s.show("/pages/inside.html?beside");
-  const inner = await s.chrome.attach((target) => target.type === "iframe" && target.url.includes("//localhost"));
+  const inner = await s.chrome.attach((target) => target.type === "iframe" && target.url.includes("//localhost") && !old.has(target.targetId));
   await page.run("v.muted = true; v.play(); 1");
   await click();
   await s.playing("clean");
@@ -420,9 +426,10 @@ fresh("a busy start doesn't keep the cleanest mode away for good", { timeout: 90
     session.cleanest = null; session.slow = true; session.decide();
     const before = session.mode;
     session.cleanest = await engine.timeAgain(); session.slow = !session.cleanest; session.decide();
-    return [before, session.mode, engine.light, engine.hop < 0.0058];
+    return [before, session.mode, engine.hop < 0.0058];
   })()`);
-  assert.deepEqual(again, ["quick", "clean", false, true]);
+  // Which of the two small models it ends with depends on how busy this computer is just then.
+  assert.deepEqual(again, ["quick", "clean", true]);
   await off();
 });
 

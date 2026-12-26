@@ -108,6 +108,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     if (status.round !== before.round) for (const [video, hold] of holds) { hold.stop(); holds.delete(video); }
     look();
     if (!status.settling) goOn();
+    if (message.again) blipped = false; // the tone wasn't heard
     if (status.mode && !status.timed) blip();
     if (status.lag !== before.lag) for (const hold of holds.values()) hold.setLag(status.lag);
     speak();
@@ -115,7 +116,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   /**
    * How long does this page's sound take to reach the extension? Play one short blip, too high and too
    * soft to hear and in a tab that is silent anyway, and let the other side time it. Once each time the
-   * viewer turns cleaning on: the next pages of the tab use what was found (or try once more, if nothing was).
+   * viewer turns cleaning on: the next pages of the tab use what was found. If it wasn't heard, it is played once more.
    */
   async function blip() {
     if (blipped || !top) return;

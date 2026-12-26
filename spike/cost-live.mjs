@@ -22,6 +22,10 @@ try {
   await s.press(page);
   await page.run("v.muted = false; 1");
   await s.until("a decision", async () => { const now = await s.status(); return now.mode === "clean" || now.reason === "slow"; });
+  for (let i = 0; i < 6 && (await s.status()).mode !== "clean"; i++) { // busy just then? Look again, as the extension does
+    await sleep(8000);
+    await (await s.sound()).run("(async () => { const { session, engine } = tests; session.cleanest = await engine.timeAgain(); session.slow = !session.cleanest; session.decide(); })()");
+  }
   await sleep(8000);
   if ((await s.status()).mode === "clean") await measure("cleanest"); else console.log("cleanest  | this computer is too busy for it just now");
   await (await s.sound()).run('tests.session.choice = "quick"; tests.session.decide(); 1');

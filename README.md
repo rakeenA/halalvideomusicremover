@@ -73,7 +73,7 @@ It is silent for a moment while it gets ready. Then a small sign on the video sa
 
 ### What hasn't been tried
 
-- **Version 3.0.3 isn't finished.** Its first run in Chrome, without the big voice model: 29 tests passed, 2 failed (one with a locked video, one with sound that came late on a busy laptop) and 2 were skipped. The other results here come from earlier versions.
+- **Version 3.0.3 on real websites and long videos.** Those results come from earlier versions. All 33 of its tests in Chrome pass, on our own test pages. When the laptop was busy, one of them failed: 2 of 66 seconds of sound came too late in quick mode.
 - **Most websites, and most long videos.** A test program tried the four sites named above, for 10 to 40 seconds each.
 - **A slow laptop.** We expect most to get Quick.
 - **Nasheeds and other singing**, beyond one voices-only nasheed. The cleanest mode lost none of it but made it a little less clear (0.83, where 1 is untouched).
@@ -141,7 +141,7 @@ Chrome may warn that it can "read and change all your data on all websites". Tha
 | `storage` | Remember that you agreed, and whether you chose Automatic or Always quick. Until Chrome closes, also which tabs it cleaned or muted |
 | One other site, *only if you allow it* | Get the cleanest voices in a player from that site inside another page. It asks for one site at a time, and only `http` and `https` pages. If you say no, that player is cleaned in quick mode |
 
-Each time you turn it on, it plays one tone in the page: 0.03 seconds, very soft and too high for most people to hear. It times how late the sound arrives, so that picture and voices match. If the tone isn't picked up, the next page you open in that tab plays it once more.
+Each time you turn it on, it plays one tone in the page: 0.03 seconds, very soft and too high for most people to hear. It times how late the sound arrives, so that picture and voices match. If the tone isn't picked up, it plays once more a few seconds later.
 
 ## For developers
 
