@@ -103,7 +103,7 @@ async function play(story) {
     if (tab.muted) {
       if (tab.badge !== "!" || !/muted/i.test(tab.title)) say("muted, but the icon doesn't say so");
       if (viewer.wants === "off") say("turned off, but muted");
-      if (viewer.quieted && !tab.video.paused) say("muted, but not paused");
+      if (viewer.quieted && !tab.video.paused && !story.some(([, what, to]) => what === "go" && to === id)) say("muted, but not paused"); // a new page plays, muted
     } else {
       const sorry = /can still be heard/.test(tab.title);
       if (tab.badge && !sorry) say("not muted, but the icon says so or worse");

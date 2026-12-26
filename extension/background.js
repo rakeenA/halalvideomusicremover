@@ -281,6 +281,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, change) => {
       delete muted[tabId];
       await chrome.storage.session.set({ muted });
       await face(tabId, null);
+      await chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.musicRemover?.goodbye?.remove() }).catch(() => {});
     }
   }
   if (!change.status) return;
