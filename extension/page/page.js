@@ -5,8 +5,9 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   const FEED = /\/(shorts|reels?|clips)(\/|$)|(^|\.)tiktok\.com|(^|\.)snapchat\.com\/spotlight/;
   const top = window === window.top;
   const holds = new Map(), starts = [], known = new WeakMap(), listen = new AbortController();
-  let status = { state: "loading" }, port = null, sent = "", over = false, waitUntil = 0, feed = false, blipped = false, roots = [document];
-  const pill = top ? new Pill((message) => port?.postMessage(message.allow ? { allow: embeds().sites } : message)) : null;
+  let status = { state: "loading" }, port = null, sent = "", over = false, waitUntil = 0, feed = false, blipped = false, casting = false, roots = [document];
+  globalThis.musicRemover.goodbye?.remove(); // what the last one left to say
+  const pill = top ? new Pill((message) => over ? pill.remove() : port?.postMessage(message.allow ? { allow: embed() } : message)) : null;
 
   // ---- what plays here ----
   const everything = () => roots.flatMap((root) => [...root.querySelectorAll("video, audio")]);
@@ -20,11 +21,11 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   /** Pages built from closed-off parts keep their videos inside them. Look there too, now and then. */
   function explore() {
     roots = [document];
-    for (let i = 0; i < roots.length && i < 200; i++) for (const node of roots[i].querySelectorAll("*")) { const inside = node.shadowRoot ?? (node.localName.includes("-") && node instanceof HTMLElement ? chrome.dom?.openOrClosedShadowRoot?.(node) : null); if (inside && !node.dataset?.musicRemover) roots.push(inside); }
+    for (let i = 0; i < roots.length && i < 200; i++) for (const node of roots[i].querySelectorAll("*")) { const inside = node.shadowRoot ?? (node.localName.includes("-") && node instanceof HTMLElement ? chrome.dom?.openOrClosedShadowRoot?.(node) : null); if (inside && !globalThis.musicRemover.ours.has(node)) roots.push(inside); }
     for (const root of roots) if (!known.has(root)) { known.set(root, {}); for (const name of ["play", "playing", "pause", "ended", "volumechange", "loadeddata", "emptied", "encrypted", "seeked", "ratechange", "enterpictureinpicture", "leavepictureinpicture"]) root.addEventListener(name, heard, { capture: true, signal: listen.signal, passive: true }); }
   }
-  function heard({ type, target }) {
-    if (!(target instanceof HTMLMediaElement)) return;
+  function heard({ type, target, isTrusted }) {
+    if (!isTrusted || !(target instanceof HTMLMediaElement)) return; // a page can make events up
     if (type === "volumechange") still.check(target);
     if (!known.has(target)) known.set(target, {});
     const notes = known.get(target);
@@ -47,11 +48,20 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
 
   function look() {
     if (over) return;
-    const media = everything(), playing = media.filter((one) => plays(one) && loud(one));
+    const media = everything(), cast = media.filter((one) => one.remote && one.remote.state !== "disconnected");
+    // On a television the video plays by itself, music and all.
+    for (const one of cast) if (!one.paused) one.pause();
+    const playing = media.filter((one) => plays(one) && loud(one));
     const videos = playing.filter((one) => one instanceof HTMLVideoElement && large(one));
     const now = performance.now();
     // What has been heard here with its sound running late, so that a pause keeps what is on its way.
-    if (status.mode === "clean") for (const one of playing) known.set(one, { ...known.get(one), on: true });
+    if (status.mode === "clean") {
+      // One was paused, and now another begins? What is left of the first must not be heard over it.
+      const left = playing.some((one) => !known.get(one)?.on) ? media.filter((one) => one.paused && !one.ended && known.get(one)?.on && !known.get(one).resume) : [];
+      for (const one of left) known.get(one).on = false;
+      if (left.length) port?.postMessage({ jumped: true });
+      for (const one of playing) known.set(one, { ...known.get(one), on: true });
+    }
     const standing = media.some((one) => one.paused && !one.ended && known.get(one)?.on);
     while (starts.length && now - starts[0] > 90000) starts.shift();
     const short = videos.length > 0 && videos.every((video) => video.duration < 180);
@@ -60,13 +70,14 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     const loose = videos.some((video) => (video.getRootNode().pictureInPictureElement ?? document.pictureInPictureElement) === video || !video.requestVideoFrameCallback);
     keepUp(videos, locked || loose);
     const facts = {
-      playing: playing.length > 0, media: media.length > 0, held: holds.size > 0 || standing, feed, locked, loose,
+      playing: playing.length > 0, media: media.length > 0, held: holds.size > 0 || standing, feed, locked, loose, cast: cast.length > 0,
       volume: playing.length ? Math.max(...playing.map((one) => one.volume)) : media.some((one) => plays(one)) ? 0 : null,
     };
     const text = JSON.stringify(facts);
     if (text === sent) return seat();
     port?.postMessage({ facts });
     sent = text;
+    casting = facts.cast;
     speak();
   }
 
@@ -139,26 +150,32 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     }
   }
 
-  /** Big players from other sites in this page, and which sites those are. */
-  function embeds() {
-    const frames = [...document.querySelectorAll("iframe")].filter((frame) => { const box = frame.getBoundingClientRect(); return box.width >= 280 && box.height >= 150; });
-    const sites = frames.map((frame) => { try { return new URL(frame.src).origin; } catch { return "null"; } }).filter((site) => /^https?:/.test(site) && site !== location.origin);
-    return { any: frames.length > 0, sites: [...new Set(sites)] };
+  /** The site of the player in this page that comes from elsewhere. Only one, so that no advert's site is asked for with it. */
+  function embed() {
+    const found = [...document.querySelectorAll("iframe")].flatMap((frame) => {
+      const { width, height } = frame.getBoundingClientRect();
+      let site = "";
+      try { site = new URL(frame.src).origin; } catch {}
+      return width >= 280 && height >= 150 && /^https?:/.test(site) && site !== location.origin ? [{ site, size: width * height, full: frame.allowFullscreen || /fullscreen/.test(frame.allow) }] : [];
+    });
+    return found.sort((a, b) => b.full - a.full || b.size - a.size)[0]?.site; // a player may fill the screen, an advert hardly ever
   }
 
   // ---- the sign ----
   function speak() {
     if (!pill || over) return;
     const { state, mode, reason, delay, choice } = status;
-    const playing = everything().filter(plays), embed = reason === "loose" && !playing.length && embeds().sites.length > 0;
+    const playing = everything().filter(plays), inside = reason === "loose" && !playing.length && !!embed();
     // "loose" also means that nothing can be heard. Then say that, and not that the picture is the trouble.
     const why = reason !== "loose" || playing.some(loud) ? reason : playing.some((one) => one instanceof HTMLVideoElement && large(one)) ? "muted" : null;
-    const key = status.busy && ["on", "preparing"].includes(state) ? (status.busy === "long" ? "stuck" : "busy") : state === "preparing" && !status.settling && mode === "quick" && playing.length ? (why === "muted" ? why : "quick") : state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "clean" ? "clean" : embed ? "embed" : ["feed", "slow", "loose", "muted"].includes(why) ? why : mode ? "quick" : "loading";
-    pill.say(key, { delay, choice, allow: embed });
+    const running = ["on", "preparing"].includes(state);
+    const key = casting && state !== "failed" ? "cast" : status.dead && state !== "failed" ? "dead" : status.silent && running ? "silent" : status.busy && running ? (status.busy === "long" ? "stuck" : "busy") : state === "preparing" && !status.settling && mode === "quick" && playing.length ? (why === "muted" ? why : "quick") : state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "clean" ? "clean" : inside ? "embed" : ["feed", "slow", "loose", "muted"].includes(why) ? why : mode ? "quick" : "loading";
+    pill.say(key, { delay, choice, allow: inside });
     seat();
   }
   function seat() {
     if (!pill) return;
+    if (!pill.up) pill.raise();
     const biggest = everything().filter((one) => one instanceof HTMLVideoElement).map((video) => video.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height)[0];
     pill.sit(biggest?.width > 100 && biggest.bottom > 40 && biggest.top < innerHeight - 40 ? biggest : null);
   }
@@ -174,15 +191,16 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     }
     // Cleaning moved to another tab: this one's own sound would come back, music and all.
     // (A start that failed never took the sound, so then there is nothing to protect from.)
-    if (["moved", "closed", "lost"].includes(by)) quiet();
-    finish();
+    const quieted = ["moved", "closed", "lost"].includes(by);
+    if (quieted) quiet();
+    finish(quieted && (by === "moved" ? "moved" : "ended"));
   }
   /** Not turned off by the viewer: the page's own sound comes back, music and all, so nothing may play. */
   function quiet() {
     still.forget();
     for (const media of everything()) if (!media.paused) media.pause();
   }
-  function finish() {
+  function finish(goodbye) {
     if (!over) goOn();
     over = true;
     for (const hold of holds.values()) hold.stop();
@@ -190,7 +208,10 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     clearInterval(timer);
     clearInterval(explorer);
     listen.abort();
-    pill?.remove();
+    if (pill && goodbye) {
+      pill.say(goodbye);
+      globalThis.musicRemover.goodbye = pill;
+    } else pill?.remove();
     port?.disconnect();
     port = null;
   }
@@ -213,7 +234,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     port.onDisconnect.addListener(() => { if (!over) { if (tries > 0 && !heardBack) return void setTimeout(connect, 200, tries - 1);
       over = true;
       quiet();
-      finish();
+      finish(chrome.runtime?.id && "ended"); // without an id the extension itself is gone, and nobody mutes the tab
     } });
     sent = "";
     look();
@@ -221,6 +242,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   pill?.say("loading");
   connect();
   globalThis.musicRemover.alive = () => !over;
+  globalThis.musicRemover.lost = () => leave({ by: "lost" });
   document.addEventListener("fullscreenchange", () => setTimeout(() => pill?.raise(), 120), { signal: listen.signal });
   return finish;
 })();

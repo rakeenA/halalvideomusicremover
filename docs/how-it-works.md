@@ -19,9 +19,9 @@ the tab ──sound──▶ worklet ──▶ worker: SCNet, then FastEnhancer 
 
 **When the computer is busy.** Before each slice, the worker checks whether SCNet would finish in time. If not, FastEnhancer alone cleans that slice, without the 20 dB limit. If this keeps happening, or the sound has holes for a few seconds, the extension moves to quick mode, says so, and times the computer again later. If even quick mode can't keep up, [quick.js](../extension/sound/quick.js) lets go of what waited too long and goes on with the newest sound, so there are short gaps instead of one long silence. The sign then says that parts are missing.
 
-**How long the delay is.** At the start, the worker times SCNet on this computer and picks the shortest plan it can keep ([plan.js](../extension/sound/plan.js)). If even the longest won't do, it uses quick mode: FastEnhancer alone, about 0.07 seconds behind.
+**How long the delay is.** At the start, the worker times SCNet on this computer and picks the shortest plan it can keep ([plan.js](../extension/sound/plan.js)). If even the longest won't do, it uses quick mode: FastEnhancer alone, 0.13 seconds behind, or up to 0.46 when the computer is busy.
 
-**Picture.** [hold.js](../extension/page/hold.js) takes each frame as the page shows it, and draws it on a canvas over the video when its sound is due. Frames are drawn and thrown away. They are never read, saved or sent. Pausing stops both clocks. Jumping empties both queues. Memory is capped by making frames smaller, or keeping every second one at 60 frames a second.
+**Picture.** [hold.js](../extension/page/hold.js) takes each frame as the page shows it, and draws it on a canvas over the video when its sound is due. Frames are drawn and thrown away. They are never read, saved or sent. Pausing stops both clocks, and the sound stands still with them. It keeps an ear open: if something can be heard all the same, from a player it cannot see, it cleans that in quick mode. Jumping empties both queues. Memory is capped by making frames smaller, or keeping every second one at 60 frames a second.
 
 **Captions.** The browser's own caption tracks are drawn again at the right moment. For players that draw captions as part of the page, the caption box is copied and replayed late.
 

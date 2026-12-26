@@ -13,6 +13,11 @@
     loose: ["Music removed", "Quick mode, because this video's picture can't be held back."],
     muted: ["Video is muted", "Turn its sound on to hear the voices, without the music."],
     embed: ["Music removed", "This video sits inside another site's player. Allow it once to get the cleanest voices here."],
+    dead: ["Waiting for sound", "Your computer's sound stopped. The extension keeps trying to start it again. No music gets through."],
+    silent: ["No sound from this page", "It plays, but nothing can be heard. If you expected sound, turn this off and on again."],
+    cast: ["Playing on another screen", "There its music can't be removed, so the video was paused. Play it here, or turn this off to play it there, music included."],
+    moved: ["Paused and muted", "Cleaning moved to another tab. Click the extension's icon to clean this one."],
+    ended: ["Paused and muted", "Cleaning stopped by itself, so this tab was muted. Click the extension's icon to start again."],
     failed: ["Sound is off", "Something went wrong, so this tab is silent and no music gets through. Try again, or turn off to get the page's own sound back, music included."],
     locked: ["Not possible here", "This site locks its video, so it can't be cleaned. The tab is silent now. Turn off to hear it as usual, music included."],
   };
@@ -34,11 +39,12 @@
       .note { margin: 0 0 9px; color: #d3ddd7; font-weight: 400; text-wrap: pretty }
       .row { display: flex; gap: 6px; flex-wrap: wrap } .row + .row { margin-top: 6px } .row[hidden], button[hidden] { display: none }
       [aria-pressed=true] { background: #e9f5ee; color: #14201a }`;
+  // "important", so that no style of the page can hide the sign, or lay it under something else that people click.
+  static PLACE = "all:initial;position:fixed;inset:auto;margin:0;border:0;padding:0;background:none;overflow:visible;z-index:2147483647;display:block;".replaceAll(";", "!important;");
   constructor(act) {
-    this.host = document.createElement("div");
-    this.host.dataset.musicRemover = "sign";
+    this.host = musicRemover.mark(document.createElement("div"), "sign");
     this.host.popover = "manual"; // above everything, in full screen too
-    this.host.style.cssText = "all:initial;position:fixed;inset:auto;margin:0;border:0;padding:0;background:none;overflow:visible;z-index:2147483647";
+    this.put(12, 12);
     const root = (this.root = this.host.attachShadow({ mode: "closed" }));
     const look = new CSSStyleSheet();
     look.replaceSync(Pill.LOOK);
@@ -59,6 +65,8 @@
         make("div", { class: "row acts" }, button("allow", "Allow"), button("retry", "Try again"), button("wait", "Keep waiting"), button("leave", "Turn off")))));
     this.$ = (name) => root.querySelector(name);
     this.pill = this.$(".pill");
+    const does = act;
+    act = (wish) => this.shown() ? does(wish) : this.raise();
     this.$(".off").onclick = () => act({ stop: true });
     this.$(".retry").onclick = () => act({ retry: true });
     this.$(".leave").onclick = () => act({ stop: true });
@@ -71,6 +79,20 @@
     this.host.addEventListener("pointerenter", () => this.wake(1e9));
     this.host.addEventListener("pointerleave", () => this.wake(2500));
     this.raise();
+  }
+  /** Is it as we put it, for all to see? If a script of the page changed it, a click on it was meant for something else. */
+  shown() {
+    return this.up && this.host.style.cssText === this.look;
+  }
+  put(left, top) {
+    const style = `${Pill.PLACE}left:${left}px!important;top:${top}px!important`;
+    if (style === this.style && this.host.style.cssText === this.look) return;
+    this.host.style.cssText = this.style = style;
+    this.look = this.host.style.cssText;
+  }
+  /** Still in the page, and above it? Some sites replace their whole page without loading a new one. */
+  get up() {
+    try { return this.host.isConnected && this.host.matches(":popover-open"); } catch { return false; }
   }
   /** Popovers opened later cover earlier ones, so come back on top. */
   raise() {
@@ -87,7 +109,7 @@
     this.$(".info").textContent = on ? "Less" : "More";
   }
   say(key, { delay = 0, choice = "auto", allow = false } = {}) {
-    const bad = key === "failed" || key === "locked", stuck = key === "stuck", holey = key === "busy" || stuck, busy = ["loading", "preparing", "wait"].includes(key);
+    const bye = key === "moved" || key === "ended", bad = bye || ["failed", "locked", "cast"].includes(key), stuck = key === "stuck", holey = ["busy", "dead"].includes(key) || stuck, busy = ["loading", "preparing", "wait"].includes(key);
     const [name, note] = Pill.TEXT[key];
     this.$(".name").textContent = name;
     this.$(".note").textContent = note.replace("{delay}", Math.round(delay));
@@ -99,6 +121,7 @@
     this.$(".allow").hidden = !allow;
     for (const name of [".wait", ".leave"]) this.$(name).hidden = !stuck;
     this.$(".off").hidden = stuck;
+    this.$(".off").textContent = bye ? "OK" : "Turn off";
     this.$(".acts").hidden = !allow && !stuck && key !== "failed";
     this.$(".info").hidden = bad || stuck;
     if (bad || stuck) this.pill.classList.add("open");
@@ -117,8 +140,7 @@
   /** Sit in the top left corner of the video. */
   sit(box) {
     const left = Math.max(12, Math.min(innerWidth - (this.pill.offsetWidth || 208) - 12, (box?.left ?? 0) + 12)), top = Math.max(12, Math.min(innerHeight - 60, (box?.top ?? 0) + 12));
-    this.host.style.left = `${left}px`;
-    this.host.style.top = `${top}px`;
+    this.put(left, top);
   }
   remove() {
     this.gone = true;

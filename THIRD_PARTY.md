@@ -1,6 +1,6 @@
 # Whose work this is
 
-Halal Music Remover. Copyright (C) 2026 [rakeenA](https://github.com/rakeenA). Our own code is under GPL-3.0; the full text is in `LICENSE`. The source is at [rakeenA/halalvideomusicremover](https://github.com/rakeenA/halalvideomusicremover).
+Halal Music Remover. Copyright (C) 2026 [rakeenA](https://github.com/rakeenA). Our own code is under GPL-3.0; the full text is in `LICENSE`. The source is at [rakeenA/halalvideomusicremover, branch live-extension](https://github.com/rakeenA/halalvideomusicremover/tree/live-extension).
 
 The parts below are other people's work and keep their own licences.
 

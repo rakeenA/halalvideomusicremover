@@ -1,11 +1,15 @@
 // Pauses a video for a moment, and plays it again as loud as it was.
 // Some sites (Facebook) mute a video when anyone but their own player starts it. That is undone here;
 // what the viewer mutes stays muted.
-(globalThis.musicRemover ??= {}).still ??= (() => {
+globalThis.musicRemover ??= {};
+/** What we put into the page. Remembered here and not written on it, or every website could read who uses this. */
+musicRemover.ours ??= new WeakSet();
+musicRemover.mark ??= (node, what) => { musicRemover.ours.add(node); return node; };
+musicRemover.still ??= (() => {
   const kept = new Map(); // media => { volume, tries, done }
   let touched = -Infinity;
   const touch = (event) => {
-    if (!event.isTrusted || event.target?.dataset?.musicRemover || (event.type === "pointermove" && !event.buttons)) return;
+    if (!event.isTrusted || musicRemover.ours.has(event.target) || (event.type === "pointermove" && !event.buttons)) return;
     touched = performance.now();
   };
   const HANDS = ["pointerdown", "pointermove", "pointerup", "keydown", "wheel"];

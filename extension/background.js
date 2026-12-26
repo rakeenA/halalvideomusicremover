@@ -5,10 +5,13 @@ const FACE = {
   loading: ["…", "#5b6b63", "Getting ready"],
   preparing: ["…", "#5b6b63", "Getting ready"],
   on: ["ON", "#1c7a4f", "Music is being removed. Click to stop."],
+  busy: ["…", "#a3401f", "Your computer is busy: some of the sound is missing. Click to stop."],
   failed: ["!", "#a3401f", "Cleaning failed, so this tab is silent. Click to turn off (its music comes back)."],
   muted: ["!", "#a3401f", "Muted, so its music doesn't come back. Click to clean this tab again."],
   locked: ["!", "#a3401f", "Locked video: it can't be cleaned, so this tab is silent. Click to turn off (its music comes back)."],
 };
+/** What the icon says about a tab that is being cleaned. */
+const seen = ({ state, busy, dead }) => ((busy || dead) && FACE[state] === FACE.on ? "busy" : state);
 const REST = "Take the music out of this tab";
 
 const sound = async (message) => {
@@ -38,62 +41,81 @@ async function face(tabId, state) {
   ]).catch(() => {}); // the tab is gone
 }
 
+/** Only ever the tab that was clicked: another one may be cleaned right now, and must not get its music back. */
+const stop = (tabId) => sound({ do: "stop", tabId });
+
 let starting = null; // { id, cancelled }
+const last = new Map(); // the newest start of each tab
 async function toggle(tab) {
   if (starting?.id === tab.id) {
-    // Clicked again before it was ready: that means no.
-    starting.cancelled = true;
-    if (await hasSound()) await sound({ do: "stop" }).catch(() => {});
-    return face(tab.id, null);
+    // Clicked again before it was ready: that means no. And a third click may start it again.
+    const mine = starting;
+    mine.cancelled = true;
+    starting = null;
+    if (await hasSound()) await stop(tab.id).catch(() => {});
+    if (last.get(tab.id) === mine) await plain(tab.id);
+    return;
   }
   // Said before anything else happens: the next click may already be on its way.
   const mine = (starting = { id: tab.id, cancelled: false });
+  last.set(tab.id, mine);
   try {
     const current = (await hasSound()) ? await sound({ do: "status" }) : null;
-    if (current?.tabId === tab.id) return await sound({ do: "stop" });
+    if (current?.tabId === tab.id) return await stop(tab.id);
     if (!mine.cancelled) await begin(tab, mine);
   } finally {
     if (starting === mine) starting = null;
   }
 }
 async function begin(tab, mine) {
-  let held = false;
+  let held = false, silenced = false;
   await face(tab.id, "loading");
   try {
-    // Muted by us when cleaning ended without being asked to? Chrome can't undo that while a tab is
-    // captured, so do it now, with the page standing still so that nothing slips out.
-    const { muted = {} } = await chrome.storage.session.get("muted");
-    if (tab.id in muted) {
-      held = await standStill(tab.id, true);
-      await unmute(tab.id);
-    }
+    // Muted by us when cleaning ended without being asked to? Then let the page stand still, so that nothing slips out.
+    silenced = await isMuted(tab.id);
+    if (silenced) held = await standStill(tab.id, true);
     // Ask for the stream soon: Chrome only allows it right after the click.
     const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
     await openSound();
     const { choice } = await chrome.storage.local.get({ choice: "auto" });
     if (mine.cancelled) return;
+    // Chrome can't undo a mute while a tab is captured, so do it just before.
+    if (silenced) await unmute(tab.id);
+    if (mine.cancelled) return;
     const started = sound({ do: "start", streamId, tabId: tab.id, choice });
     await addToPage(tab.id);
     await started;
-    if (mine.cancelled) return await sound({ do: "stop" });
+    if (mine.cancelled) return; // whoever called it off has stopped it
     if (held) await standStill(tab.id, false);
   } catch (error) {
-    if (!mine.cancelled) console.error(error);
-    const status = (await hasSound()) ? await sound({ do: "status" }).catch(() => null) : null;
-    if (status?.tabId === tab.id) await sound({ do: "stop" }).catch(() => {});
-    if (!mine.cancelled) await sorry(tab, error);
+    if (mine.cancelled) return;
+    if (!(await chrome.tabs.get(tab.id).catch(() => null))) return; // closed meanwhile
+    console.error(error);
+    await stop(tab.id).catch(() => {});
+    if (silenced) await mute(tab.id, "failed"); // cleaning was asked for, and not the music
+    await sorry(tab, error, silenced);
   } finally {
-    if (mine.cancelled && held) await standStill(tab.id, false); // the viewer said no: the page is theirs again
-    if (mine.cancelled) await face(tab.id, null);
+    // The viewer said no: the page is theirs again.
+    if (mine.cancelled && last.get(tab.id) === mine) {
+      if (held) await standStill(tab.id, false);
+      await plain(tab.id);
+    }
+    if (last.get(tab.id) === mine) last.delete(tab.id);
   }
 }
+/** The icon of a tab that isn't being cleaned. */
+const plain = async (tabId) => face(tabId, (await isMuted(tabId)) ? "muted" : null);
 /** Pauses whatever plays in the page, or lets exactly that go on again. */
 async function standStill(tabId, still) {
   const act = (still) => {
     if (still) {
-      globalThis.stoodStill = [...document.querySelectorAll("video, audio")].filter((media) => !media.paused);
-      for (const media of globalThis.stoodStill) globalThis.musicRemover.still.pause(media);
-    } else for (const media of globalThis.stoodStill ?? []) globalThis.musicRemover.still.play(media);
+      const playing = [...document.querySelectorAll("video, audio")].filter((media) => !media.paused);
+      globalThis.stoodStill = [...new Set([...(globalThis.stoodStill ?? []), ...playing])]; // a start before this one may have paused some
+      for (const media of playing) globalThis.musicRemover.still.pause(media);
+    } else {
+      for (const media of globalThis.stoodStill ?? []) globalThis.musicRemover.still.play(media);
+      globalThis.stoodStill = null;
+    }
   };
   const target = { tabId, allFrames: true };
   try {
@@ -114,11 +136,11 @@ async function addToPage(tabId) {
   }
 }
 /** Chrome does not let any extension into some pages. Say so where the viewer is looking. */
-async function sorry(tab, error) {
-  await face(tab.id, "failed");
+async function sorry(tab, error, silenced) {
+  await face(tab.id, silenced ? "muted" : "failed");
   // A new tab whose site hasn't answered yet: Chrome allows nothing there, and only a new click can change that.
   const early = tab.status === "loading" && !tab.url;
-  await chrome.action.setTitle({ tabId: tab.id, title: early ? "The page was still loading. Click again." : "This page wasn't cleaned, so its music can still be heard. Click to try again." }).catch(() => {});
+  await chrome.action.setTitle({ tabId: tab.id, title: early ? "The page was still loading. Click again." : silenced ? "This page wasn't cleaned, so it is still muted. Click to try again." : "This page wasn't cleaned, so its music can still be heard. Click to try again." }).catch(() => {});
   const own = /^(chrome|edge|brave|about|devtools|chrome-extension|view-source):|^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)/.test(tab.url ?? "");
   const page = `pages/sorry.html?why=${early ? "early" : own ? "browser" : "other"}&detail=${encodeURIComponent(String(error?.message ?? error).slice(0, 200))}`;
   await chrome.windows.create({ url: chrome.runtime.getURL(page), type: "popup", width: 460, height: 340 }).catch(() => {});
@@ -148,11 +170,11 @@ chrome.runtime.onInstalled.addListener(({ reason }) => { if (reason === "install
 chrome.action.onClicked.addListener((tab) => void clicked(tab).catch(console.error));
 
 chrome.runtime.onMessage.addListener((message, sender) => {
-  if (message.to !== "background") return;
+  if (message.to !== "background" || (sender.origin ?? new URL(sender.url).origin) !== location.origin) return;
   const { tabId, status, off, by, remember, allow } = message;
   if (remember) chrome.storage.local.set({ choice: remember });
   if (status) {
-    face(tabId, status.state);
+    face(tabId, seen(status));
     chrome.storage.session.set({ cleaning: tabId });
   }
   if (off) {
@@ -163,11 +185,22 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     }
     else mute(tabId, by);
   }
-  if (allow) chrome.windows.create({ url: chrome.runtime.getURL(`pages/allow.html?tab=${tabId}&sites=${encodeURIComponent(allow.join(" "))}`), type: "popup", width: 460, height: 420 });
-  if (message.allowed) addToPage(tabId);
+  if (allow) chrome.windows.create({ url: chrome.runtime.getURL(`pages/allow.html?tab=${tabId}&site=${encodeURIComponent(allow)}`), type: "popup", width: 460, height: 420 });
+  if (message.allowed) allowed(tabId);
 });
 
+/** Access to one more site. By the time it was given, cleaning may be over. */
+async function allowed(tabId) {
+  const status = (await hasSound()) ? await sound({ do: "status" }).catch(() => null) : null;
+  if (status?.tabId === tabId) await addToPage(tabId);
+}
+
 // ---- when cleaning ends, but nobody asked for the music back ----
+/** Muted by us, and still so? Chrome remembers it after an update too, when our own list is gone. The viewer can undo it by hand. */
+async function isMuted(tabId) {
+  const { muted = {} } = await chrome.storage.session.get("muted"), info = (await chrome.tabs.get(tabId).catch(() => null))?.mutedInfo;
+  return !!info?.muted && (tabId in muted || info.extensionId === chrome.runtime.id);
+}
 async function mute(tabId, why) {
   const { muted = {} } = await chrome.storage.session.get("muted");
   const { touched = [] } = await chrome.storage.session.get("touched");
@@ -177,7 +210,6 @@ async function mute(tabId, why) {
 }
 async function unmute(tabId) {
   const { muted = {} } = await chrome.storage.session.get("muted");
-  if (!(tabId in muted)) return;
   delete muted[tabId];
   await chrome.storage.session.set({ muted });
   await chrome.tabs.update(tabId, { muted: false }).catch(() => {});
@@ -189,6 +221,8 @@ async function free(tabId) {
   await chrome.storage.session.set({ touched: touched.filter((id) => id !== tabId) });
   for (const wait of [300, 1200]) {
     await new Promise((done) => setTimeout(done, wait));
+    const { muted = {} } = await chrome.storage.session.get("muted");
+    if (tabId in muted) return; // cleaned again meanwhile, and left again
     await chrome.tabs.update(tabId, { muted: false }).catch(() => {});
   }
 }
@@ -200,14 +234,19 @@ chrome.runtime.onConnect.addListener((port) => {
     if (cleaning === undefined || (await hasSound())) return;
     await chrome.storage.session.remove("cleaning");
     await mute(cleaning, "lost");
+    // The page may not have noticed.
+    await chrome.scripting.executeScript({ target: { tabId: cleaning, allFrames: true }, func: () => globalThis.musicRemover?.lost?.() }).catch(() => {});
   });
 });
 
 // The page changed under us: the sound is still captured, so put the picture part back.
 chrome.tabs.onUpdated.addListener(async (tabId, change) => {
-  if (!change.status || !(await hasSound())) return;
+  if (!change.status) return;
+  // Chrome forgets the icon's face with every new page. The tab is still muted, so say why.
+  if (await isMuted(tabId)) await face(tabId, "muted");
+  if (!(await hasSound())) return;
   const status = await sound({ do: "status" }).catch(() => null);
   if (status?.tabId !== tabId) return;
-  await face(tabId, status.state);
+  await face(tabId, seen(status));
   await addToPage(tabId);
 });

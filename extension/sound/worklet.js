@@ -42,12 +42,15 @@ registerProcessor("cleaner", class extends AudioWorkletProcessor {
     this.delay = 0;
     this.level = 0; // short fade at every start, so it never clicks
     this.late = this.played = 0;
+    this.time = 0; // samples since the start, also while standing still
+    this.zero = 0; // samples in a row without any sound at all
     this.port.onmessage = ({ data }) => {
       if (data.pipe) {
         this.pipe = data.pipe;
         this.pipe.onmessage = ({ data }) => data.epoch === this.epoch && this.shelf.put(data.start, data.left, data.right);
       }
       if (data.restart) this.restart(data.restart);
+      if ("rest" in data) this.rest = data.rest ? { since: this.time, loud: 0 } : null;
       if (data.listen) this.ear = { left: Math.round((sampleRate * 3) / 128), usual: 1e-7, since: null, blocks: 0 };
     };
   }
@@ -87,10 +90,30 @@ registerProcessor("cleaner", class extends AudioWorkletProcessor {
       if (--this.ear.left <= 0) this.ear = null;
     }
   }
+  /**
+   * All we can see on the page is paused, so we stand still too. But is it really quiet? What plays inside another site's
+   * frame can't be seen, only heard: a second of sound in all, not counting what was still on its way. A short ping isn't enough.
+   */
+  doze(left, length) {
+    let power = 0;
+    if (left && this.time - this.rest.since > sampleRate / 2) for (const v of left) power += v * v;
+    this.rest.loud = Math.max(0, this.rest.loud + (power > 1e-6 * length ? length : -length / 4));
+    if (this.rest.loud < sampleRate) return;
+    this.port.postMessage({ unseen: true });
+    this.rest.loud = 0;
+  }
   process([input], [output]) {
     const [outLeft, outRight] = output, length = outLeft.length;
     const left = input[0], right = input[1] ?? left;
     if (this.ear && left) this.hark(left);
+    this.time += length;
+    this.zero = left?.some((v) => v !== 0) || (right && right !== left && right.some((v) => v !== 0)) ? 0 : this.zero + length;
+    if (this.time % 44032 < length) this.port.postMessage({ count: { late: this.late, played: this.played, zero: this.zero } });
+    if (this.rest) {
+      this.zero = 0; // a paused page is no silent one
+      this.doze(left, length);
+      return true;
+    }
     for (let i = 0; i < length; i++, this.now++) {
       const at = this.now % BLOCK, n = this.now - this.delay;
       this.block[0][at] = left ? left[i] : 0;
@@ -110,7 +133,6 @@ registerProcessor("cleaner", class extends AudioWorkletProcessor {
       outLeft[i] = this.shelf.left[n % SIZE] * this.level;
       outRight[i] = this.shelf.right[n % SIZE] * this.level;
     }
-    if (this.now % 44032 < length) this.port.postMessage({ count: { late: this.late, played: this.played } });
     return true;
   }
 });

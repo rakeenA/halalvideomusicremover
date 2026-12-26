@@ -14,8 +14,8 @@ let session = null;
 let idle;
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (message.to !== "sound") return;
-  const answer = { start, stop: async () => session?.stop("you"), status: async () => session?.status() ?? null }[message.do];
+  if (message.to !== "sound" || (sender.origin ?? new URL(sender.url).origin) !== location.origin) return;
+  const answer = { start, stop: async ({ tabId }) => void (session?.tabId === tabId && session.stop("you")), status: async () => session?.status() ?? null }[message.do];
   answer(message).then((value) => reply({ value }), (error) => reply({ error: String(error?.message || error) }));
   return true;
 });
@@ -48,6 +48,12 @@ const PATIENCE = [0.75, 2, 5, 10];
 
 /** Seconds with holes in the sound after which the viewer is asked: wait, or turn it off? */
 const LONG = 15;
+
+/** How often we look whether the sound still runs, in milliseconds. It can stand still after sleep, or when headphones are pulled out. */
+const LOOK = 2000;
+
+/** Seconds without one sound from a page that plays, after which the sign says so. */
+const SILENT = 10;
 
 /** Leave the browser itself some room. */
 const threads = (cores = navigator.hardwareConcurrency || 2) => Math.max(1, Math.min(6, cores <= 4 ? cores - 1 : cores - 2));
@@ -112,6 +118,7 @@ class Session {
     this.behind = this.loss = 0;
     this.patience = 0; // which of the quick plans
     this.volumes = [];
+    this.stoodFor = 0;
     this.heardPage = new Promise((yes) => (this.pageSpoke = yes));
   }
   async open(streamId) {
@@ -125,8 +132,10 @@ class Session {
   async again() {
     clearTimeout(this.trying);
     this.trying = null;
+    clearTimeout(this.restTimer);
     this.context?.close();
-    Object.assign(this, { state: "loading", why: null, mode: null, plan: null, cleanest: null, preparing: false, slow: false, resting: false, behind: 0, counts: { late: 0, played: 0 }, round: 0, work: null });
+    this.stoodAt = null;
+    Object.assign(this, { silent: false, stood: 0, state: "loading", why: null, mode: null, plan: null, cleanest: null, preparing: false, slow: false, resting: false, behind: 0, counts: { late: 0, played: 0 }, round: 0, work: null });
     this.update();
     await this.begin().catch((error) => this.fail(String(error?.message || error)));
   }
@@ -138,7 +147,11 @@ class Session {
     await context.audioWorklet.addModule("worklet.js");
     this.node = new AudioWorkletNode(context, "cleaner", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit" });
     this.node.port.onmessage = ({ data }) => {
-      if (data.count) this.count(data.count);
+      if (data.count) {
+        this.beat = performance.now();
+        this.count(data.count);
+      }
+      if (data.unseen) this.decide(true);
       if (data.blip) this.measure({ heard: this.heardAt(data.blip) });
     };
     this.node.onprocessorerror = () => this.fail("The sound player stopped.");
@@ -147,12 +160,30 @@ class Session {
     this.node.port.postMessage({ pipe: wire.port2 }, [wire.port2]);
     this.volume = new GainNode(context, { gain: 1 });
     context.createMediaStreamSource(this.stream).connect(this.node).connect(this.volume).connect(context.destination);
-    await context.resume();
+    await Promise.race([context.resume(), new Promise((done) => setTimeout(done, 3000))]); // no loudspeaker? look() keeps trying
     // Let the page say what it is playing before choosing.
     await Promise.race([this.heardPage, new Promise((done) => setTimeout(done, 900))]);
     if (this.stopped || this.state !== "loading") return;
+    this.latency = context.outputLatency || 0;
     this.state = "on";
+    this.beat = performance.now();
+    this.guard ??= setInterval(() => this.look(), LOOK);
     this.decide();
+  }
+  /** Does the sound still run? Wake it if not. If that doesn't help, say so, and start over every now and then until it does. */
+  look() {
+    if (this.stopped || this.state !== "on") return;
+    if (this.context.state === "running" && performance.now() - this.beat < 3000) return this.stands((this.stood = 0));
+    this.stood = (this.stood ?? 0) + 1;
+    this.context.resume().catch(() => {});
+    if (this.stood < 2) return; // the computer may have been asleep just now
+    this.stands(true);
+    if (this.stood >= 4) this.again();
+  }
+  stands(still) {
+    if (!!still === !!this.dead) return;
+    this.dead = !!still;
+    this.update();
   }
 
   // ---- what the page is doing ----
@@ -178,7 +209,7 @@ class Session {
         this.blip = {};
         this.node?.port.postMessage({ listen: true });
         // Not heard? Then the next page may try, one time.
-        setTimeout(() => { if (!this.lag && !this.triedAgain) { this.triedAgain = true; this.timed = false; } }, 5000);
+        setTimeout(() => { if (!this.base && !this.triedAgain) { this.triedAgain = true; this.timed = false; } }, 5000);
       }
       if (message.blip) this.measure({ played: message.blip });
       // Sound from before the jump is still arriving; let it pass first.
@@ -204,15 +235,17 @@ class Session {
     return Object.fromEntries(["playing", "media", "held", "feed", "locked", "loose"].map((name) => [name, any(name)]));
   }
 
-  /** Which mode fits what is on the page now? */
-  async decide() {
-    if (this.state !== "on" || this.stopped) return;
+  /** Which mode fits what is on the page now? `unseen`: something can be heard, though all we see stands still. */
+  async decide(unseen = false) {
+    if (this.stopped) return;
     const { feed, locked, loose, playing, media, held } = this.facts;
+    if (this.state === "locked" && !locked && playing) return this.again(); // the next video isn't locked
+    if (this.state !== "on") return;
     if (locked) return this.end("locked");
     // Quick needs no wait: right for short videos one after another, and for pictures that cannot be held back.
     this.reason = this.choice === "quick" ? "chosen" : this.slow ? "slow" : feed ? "feed" : loose ? "loose" : null;
     // What plays without our seeing it (inside another site's frame, say) cannot be held back either.
-    if (!this.reason && !playing && !(held && this.mode === "clean")) this.reason = "loose";
+    if (!this.reason && !playing && (unseen || !(held && this.mode === "clean"))) this.reason = "loose";
     this.rest(!this.reason && held && !playing);
     this.use(this.reason || !this.cleanest ? QUICK[this.patience] : this.cleanest);
     if (!this.reason && !this.cleanest) this.prepare();
@@ -258,15 +291,32 @@ class Session {
   restart() {
     this.behind = 0;
     this.round = (this.round ?? 0) + 1;
+    // Nothing from before is on its way any more, so there is no old volume left to make up for.
+    this.volumes = this.volumes.slice(-1);
+    this.volume.gain.setTargetAtTime(1, this.context.currentTime, 0.015);
     this.node.port.postMessage({ restart: this.plan.mode === "quick" ? this.plan : { ...this.plan, plan: this.plan } });
     this.update();
   }
-  /** Nothing is playing: stand still with everything that is on its way, and go on from there. */
+  /** Nothing is playing: stand still with everything that is on its way, and go on from there. The player keeps an ear open for what we can't see. */
   rest(wanted) {
     if (wanted === this.resting) return;
     this.resting = wanted;
     clearTimeout(this.restTimer);
-    this.restTimer = setTimeout(() => (this.stopped ? null : wanted ? this.context.suspend() : this.context.resume()), CAPTURE_LAG * 1000);
+    this.restTimer = setTimeout(() => (this.stopped ? null : this.stand(wanted)), CAPTURE_LAG * 1000);
+  }
+  stand(still) {
+    this.node.port.postMessage({ rest: still });
+    const now = performance.now();
+    if (still) this.stoodAt ??= now;
+    else if (this.stoodAt) {
+      this.stoodFor += now - this.stoodAt;
+      this.stoodAt = null;
+      this.adjust();
+    }
+  }
+  /** Milliseconds, not counting those in which the sound stood still. */
+  get moved() {
+    return (this.stoodAt ?? performance.now()) - this.stoodFor;
   }
   /** The big model reports after every slice. If it keeps missing its turn, stop asking it to. */
   progress({ done, missed }) {
@@ -290,13 +340,32 @@ class Session {
   measure(told) {
     const { heard, played } = Object.assign((this.blip ??= {}), told), lag = (heard - played) / 1000;
     if (!(lag > 0.01 && lag < 0.6)) return;
-    this.lag = lag;
+    this.latency = this.context.outputLatency || 0;
+    this.base = lag - this.latency;
+    this.update();
+  }
+  /** How late the sound is, up to the ear. Other headphones can be slower. */
+  get lag() {
+    return (this.base ?? CAPTURE_LAG) + (this.latency ?? 0);
+  }
+  follows() {
+    const latency = this.context.outputLatency || 0;
+    this.other = Math.abs(latency - (this.latency ?? 0)) > 0.02 ? (this.other ?? 0) + 1 : 0;
+    if (this.other < 2) return;
+    this.other = 0;
+    this.latency = latency;
     this.update();
   }
   /** Once a second: did cleaned sound keep arriving too late? Then allow it more time. */
   count(counts) {
     const late = counts.late - this.counts.late, played = counts.played - this.counts.played;
     this.counts = counts;
+    this.follows();
+    const silent = counts.zero > SILENT * RATE && this.facts.playing;
+    if (silent !== !!this.silent) {
+      this.silent = silent;
+      this.update();
+    }
     if (played > 0) this.notice(late / played);
     if (this.mode === "clean" && this.state !== "failed" && played > RATE / 2) {
       // Holes for a few seconds in a row: this computer can't keep this up now, so step down.
@@ -333,24 +402,29 @@ class Session {
   /** The page's own volume is already in the sound on its way, only late. Make a change count at once. */
   follow(volume) {
     if (volume == null || volume === this.volumes.at(-1)?.volume) return;
-    this.volumes.push({ volume, at: performance.now() });
-    const apply = () => {
-      if (this.stopped || !this.volume) return;
-      const then = performance.now() - ((this.plan?.delay ?? 0) / RATE + CAPTURE_LAG) * 1000;
-      while (this.volumes.length > 1 && this.volumes[1].at <= then) this.volumes.shift();
-      const now = this.volumes.at(-1).volume, was = this.volumes[0].volume;
-      this.volume.gain.setTargetAtTime(was > 0.01 ? Math.min(4, now / was) : 1, this.context.currentTime, 0.015);
-    };
-    apply();
-    setTimeout(apply, ((this.plan?.delay ?? 0) / RATE + CAPTURE_LAG) * 1000 + 20);
+    this.volumes.push({ volume, at: this.moved });
+    this.adjust();
+  }
+  /** What is heard now was played `then`, as loud as the page was at that time. */
+  adjust() {
+    clearTimeout(this.adjusting);
+    if (this.stopped || !this.volume) return;
+    const then = this.moved - ((this.plan?.delay ?? 0) / RATE + (this.base ?? CAPTURE_LAG)) * 1000;
+    // Not to the millisecond: rather a moment too soft than a moment too loud.
+    const passes = ([was, next]) => next.at + (next.volume < was.volume ? 60 : -20);
+    while (this.volumes.length > 1 && passes(this.volumes) <= then) this.volumes.shift();
+    const now = this.volumes.at(-1).volume, was = this.volumes[0].volume;
+    this.volume.gain.setTargetAtTime(was > 0.01 ? Math.min(4, now / was) : 1, this.context.currentTime, 0.015);
+    if (this.volumes.length > 1 && !this.stoodAt) this.adjusting = setTimeout(() => this.adjust(), passes(this.volumes) - then + 5);
   }
 
   // ---- telling people ----
   status() {
     const { state, mode, choice, reason, preparing, tabId, why, resting } = this;
-    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: this.lag ?? CAPTURE_LAG + (this.context?.outputLatency ?? 0), timed: !!this.timed, measured: !!this.lag, late: this.counts.late / RATE, played: this.counts.played / RATE, work: this.work, busy: this.busy ?? null, light: !!engine?.light };
+    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: this.lag, timed: !!this.timed, measured: this.base !== undefined, late: this.counts.late / RATE, played: this.counts.played / RATE, work: this.work, busy: this.busy ?? null, silent: !!this.silent, dead: !!this.dead, light: !!engine?.light };
   }
   update() {
+    if (this.stopped) return; // the icon and the page say something else now
     const status = this.status();
     for (const { port } of this.pages.values()) port.postMessage({ status });
     this.tell("background", { status });
@@ -377,6 +451,8 @@ class Session {
     this.stopped = true;
     clearTimeout(this.restTimer);
     clearTimeout(this.trying);
+    clearInterval(this.guard);
+    clearTimeout(this.adjusting);
     const message = { off: true, by, back: by === "you" && this.mode === "clean" ? this.plan.delay / RATE : 0 };
     for (const { port } of this.pages.values()) port.postMessage(message);
     this.tell("background", { off: true, by });

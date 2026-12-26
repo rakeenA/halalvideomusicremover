@@ -22,6 +22,10 @@ test("every permission is used", () => {
   const { permissions } = JSON.parse(readFileSync("extension/manifest.json")), js = Object.values(text).join("\n");
   for (const name of permissions) assert.ok(name === "activeTab" || js.includes(`chrome.${name}.`), name);
 });
+test("only web pages can be asked for, and one site at a time", () => {
+  assert.deepEqual(JSON.parse(readFileSync("extension/manifest.json")).optional_host_permissions, ["http://*/*", "https://*/*"]);
+  assert.match(text["extension/pages/allow.js"], /request\(\{ origins: \[`\$\{site\}\/\*`\] \}\)/);
+});
 test("the licences of what is built in come with it", () => {
   assert.match(readFileSync("extension/licences/ONNX-Runtime-ThirdPartyNotices.txt", "utf8"), /protobuf/i);
   assert.match(readFileSync("THIRD_PARTY.md", "utf8"), /Copyright \(C\) 2026[\s\S]*GPL-3\.0/);

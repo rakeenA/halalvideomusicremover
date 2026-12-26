@@ -3,9 +3,9 @@ import { open, serve, sleep } from "./browser.mjs";
 import { rig } from "./rig.mjs";
 export { sleep };
 
-export async function stage(roots = {}, { pretend = !!process.env.PRETEND, extension = "extension" } = {}) {
+export async function stage(roots = {}, { pretend = !!process.env.PRETEND, extension = "extension", allowed = false } = {}) {
   const web = await serve({ "/pages/": "test/pages", "/shorts/": "test/pages", "/media/": "test/browser/media", ...roots });
-  const copy = rig(extension, { pretend });
+  const copy = rig(extension, { pretend, allowed });
   const chrome = await open({ extension: copy.folder, headless: !process.env.SHOW });
   const worker = () => chrome.attach((target) => target.type === "service_worker" && target.url.includes(chrome.extensionId), 240); // a busy computer takes its time
   const end = async () => {

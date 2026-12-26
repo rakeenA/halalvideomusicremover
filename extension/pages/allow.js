@@ -1,8 +1,8 @@
-const query = new URLSearchParams(location.search), sites = query.get("sites").split(" ").filter((site) => /^https?:\/\/[^/*]+$/.test(site));
-document.querySelector("#sites").textContent = sites.map((site) => new URL(site).hostname).join(", ");
-document.querySelector("#yes").disabled = !sites.length;
+const query = new URLSearchParams(location.search), site = query.get("site") ?? "", fine = /^https?:\/\/[^/*\s]+$/.test(site);
+document.querySelector("#site").textContent = fine ? new URL(site).hostname : "";
+document.querySelector("#yes").disabled = !fine;
 document.querySelector("#yes").onclick = async () => {
-  if (await chrome.permissions.request({ origins: sites.map((site) => `${site}/*`) })) {
+  if (await chrome.permissions.request({ origins: [`${site}/*`] })) {
     await chrome.runtime.sendMessage({ to: "background", tabId: +query.get("tab"), allowed: true }).catch(() => {});
   }
   window.close();

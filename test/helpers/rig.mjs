@@ -53,15 +53,24 @@ loadVoices = async () => async (stereo) => stereo.map((channel) => channel.slice
 `;
 
 /** @returns the folder of the copy, and a way to remove it */
-export function rig(extension = "extension", { pretend = false } = {}) {
+export function rig(extension = "extension", { pretend = false, allowed = false } = {}) {
   const home = mkdtempSync(join(tmpdir(), "music-rig-")), folder = join(home, "extension");
   cpSync(extension, folder, { recursive: true });
   for (const [file, text] of Object.entries({ ...ADDED, ...(pretend ? { "sound/voices.js": PRETEND } : {}) })) appendFileSync(join(folder, file), text);
+  if (allowed) {
+    // As if the viewer had said yes to the question about other sites: only Chrome's own window can take that answer.
+    const file = join(folder, "manifest.json"), { optional_host_permissions, ...manifest } = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...manifest, host_permissions: optional_host_permissions }));
+  }
   const player = join(folder, "sound/worklet.js");
   writeFileSync(player, RECORDER + readFileSync(player, "utf8"));
   // The sign is closed to the page it sits on. The tests want to read it.
   const sign = join(folder, "page/pill.js"), text = readFileSync(sign, "utf8"), open = text.replace('attachShadow({ mode: "closed" })', 'attachShadow({ mode: "open" })');
   if (open === text) throw new Error("the sign can't be opened for the tests");
   writeFileSync(sign, open);
+  // And they find our parts by name. The page isn't told: there they are unmarked.
+  const marks = join(folder, "page/still.js"), plain = readFileSync(marks, "utf8"), named = plain.replace("ours.add(node);", "ours.add(node); node.dataset.musicRemover = what;");
+  if (named === plain) throw new Error("our parts can't be named for the tests");
+  writeFileSync(marks, named);
   return { folder, remove: () => rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }) };
 }

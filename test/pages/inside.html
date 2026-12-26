@@ -1,3 +1,5 @@
 <!doctype html><meta charset="utf-8"><title>A player from another site</title>
 <body style="margin:20px;background:#eee"><h1>A blog post</h1><iframe id="f" width="640" height="380" allow="autoplay; fullscreen"></iframe>
-<script>const other = location.origin.replace("127.0.0.1", "localhost"); f.src = `${new URLSearchParams(location.search).has("same") ? location.origin : other}/pages/video.html`;</script>
+<script>const other = location.origin.replace("127.0.0.1", "localhost"); f.src = `${new URLSearchParams(location.search).has("same") ? location.origin : other}/pages/video.html`;
+if (new URLSearchParams(location.search).has("beside")) { document.body.prepend(Object.assign(document.createElement("video"), { id: "v", width: 480, height: 270, loop: true, muted: true, src: "/media/words-hum.webm" })); }
+if (new URLSearchParams(location.search).has("advert")) for (const [name, size] of [["advert", 700], ["small", 200]]) { const ad = Object.assign(document.createElement("iframe"), { width: size, height: size, src: other.replace("localhost", `${name}.localhost`) + "/pages/one.html" }); f.before(ad); }</script>

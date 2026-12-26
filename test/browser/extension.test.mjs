@@ -89,10 +89,14 @@ test("pausing stands still, and playing goes on without losing anything", { time
   const count = await page.run("seen.length");
   await sleep(1200);
   assert.equal(await page.run("seen.length"), count, "the picture kept moving");
-  if (mode === "clean") assert.equal(await (await s.sound()).run("tests.session.context.state"), "suspended");
+  if (mode === "clean") {
+    const { played } = await s.status();
+    await sleep(1500);
+    assert.equal((await s.status()).played, played, "the sound went on");
+  }
   await page.run("v.play()");
   await s.until("the picture to move again", async () => (await page.run("seen.length")) > count + 5, 6000);
-  assert.equal(await (await s.sound()).run("tests.session.context.state"), "running");
+  await s.playing();
 });
 
 test("a longer delay chosen during a pause doesn't stop the picture", { timeout: 60000 }, async () => {
@@ -196,6 +200,24 @@ fresh("a player from another site is cleaned in quick mode", { timeout: 60000 },
   await off();
 });
 
+fresh("only the player's site is asked for, not an advert's", { timeout: 60000 }, async () => {
+  page = await s.show("/pages/inside.html?advert");
+  await click();
+  await s.until("the sign", () => page.run(`!!document.querySelector('[data-music-remover="sign"]')?.shadowRoot`));
+  await page.run(`document.querySelector('[data-music-remover="sign"]').shadowRoot.querySelector(".allow").click()`);
+  const question = await s.chrome.attach((target) => target.type === "page" && target.url.includes("pages/allow.html"));
+  await s.until("the question", () => question.run('document.readyState === "complete" && !!document.querySelector("#yes").onclick'));
+  assert.deepEqual(await question.run('[document.querySelector("#site").textContent, document.querySelector("#yes").disabled]'), ["localhost", false]);
+  // Chrome itself: does the manifest allow this question? It waits for an answer, or refuses at once.
+  const ask = (site) => question.run(`Promise.race([chrome.permissions.request({ origins: ["${site}/*"] }).then(() => "answered", () => "refused"), new Promise((done) => setTimeout(done, 1500, "asking"))])`);
+  assert.equal(await ask("ftp://example.com"), "refused");
+  assert.notEqual(await ask("https://example.com"), "refused");
+  await question.run('window.close = () => {}; chrome.permissions.request = async (wanted) => (window.asked = wanted.origins, false); document.querySelector("#yes").click(); 1');
+  assert.deepEqual(await question.run("asked"), [`${s.web.url.replace("127.0.0.1", "localhost")}/*`]);
+  await s.chrome.send("Target.closeTarget", { targetId: question.target.targetId });
+  await off();
+});
+
 fresh("a player in a frame of the same site is held too", { timeout: 60000 }, async () => {
   page = await s.show("/pages/inside.html?same");
   await s.until("the frame", () => page.run("f.contentWindow.v?.readyState > 2"));
@@ -252,7 +274,7 @@ fresh("the timing tone plays once, and the next page uses what it found", { time
   await sleep(5000);
   assert.equal(await (await s.sound()).run("window.asked"), 0, "it played again");
   t.diagnostic(`${Math.round(measured.lag * 1000)} ms`);
-  assert.equal((await s.status()).lag, measured.lag);
+  assert.ok(Math.abs((await s.status()).lag - measured.lag) < 0.03);
   await off();
 });
 
@@ -273,9 +295,52 @@ fresh("moving to another page never lets the music through", { timeout: 90000 },
 
 fresh("a locked video is refused, and nothing is heard", { timeout: 60000 }, async () => {
   await begin("/pages/video.html");
-  await page.run('v.dispatchEvent(new Event("encrypted"))');
+  await page.run('v.dispatchEvent(new Event("encrypted"))'); // any page can make that up
+  await sleep(1000);
+  assert.notEqual((await s.status()).state, "locked");
+  await page.run(`(async () => {
+    const access = await navigator.requestMediaKeySystemAccess("org.w3.clearkey", [{ initDataTypes: ["keyids"], videoCapabilities: [{ contentType: 'video/webm; codecs="vp8"' }] }]);
+    await v.setMediaKeys(await access.createMediaKeys());
+  })()`);
   await s.until("refusal", async () => (await s.status()).state === "locked", 8000);
   assert.equal(await (await s.sound()).run("tests.session.stream.getAudioTracks()[0].readyState"), "live", "the tab's own sound came back");
+  // The next video, in the same place, isn't locked.
+  await page.run("v.setMediaKeys(null)");
+  await s.playing();
+  await off();
+});
+
+fresh("a second player that can't be seen is heard while the first is paused", { timeout: 90000 }, async (t) => {
+  if (mode !== "clean") return t.skip("only the cleanest mode stands still");
+  page = await s.show("/pages/inside.html?beside");
+  const inner = await s.chrome.attach((target) => target.type === "iframe" && target.url.includes("//localhost"));
+  await page.run("v.muted = true; v.play(); 1");
+  await click();
+  await s.playing("clean");
+  await page.run("v.pause()");
+  await s.until("a rest", async () => (await s.status()).resting);
+  await inner.run("v.play()");
+  await s.playing("quick");
+  assert.equal((await s.status()).reason, "loose");
+  await inner.run("v.muted = true; v.pause()");
+  await page.run("v.play(); 1");
+  await s.playing("clean");
+  await off();
+});
+
+fresh("a site that throws its page away gets the sign back", { timeout: 60000 }, async () => {
+  await begin("/pages/video.html");
+  await page.run(`window.old = document.querySelector('[data-music-remover="sign"]'); document.body.replaceWith(document.body.cloneNode(true)); 1`);
+  await page.run(`for (const one of document.querySelectorAll('[data-music-remover="sign"]')) one.remove()`);
+  await s.until("the sign", () => page.run(`document.querySelector('[data-music-remover="sign"]') === old && old.matches(":popover-open")`), 5000);
+  // And no style of the page can hide it.
+  await page.run(`document.head.append(Object.assign(document.createElement("style"), { textContent: "div { opacity: 0 !important; left: 300px !important; visibility: hidden !important; display: none !important }" })); 1`);
+  assert.equal(await page.run(`old.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && old.getBoundingClientRect().left < 200`), true);
+  // A click on a sign that a script has made invisible was meant for something else.
+  await page.run(`old.style.setProperty("opacity", "0", "important"); old.shadowRoot.querySelector(".off").click(); 1`);
+  await sleep(1500);
+  assert.notEqual(await s.status(), null, "a stolen click turned it off");
+  assert.equal(await page.run("getComputedStyle(old).opacity"), "1");
   await off();
 });
 
@@ -326,9 +391,9 @@ fresh("when sound goes missing the sign says so, and in the end it asks what to 
 
 fresh("the tone is measured whichever is told first, and tried only once more if it isn't heard", { timeout: 60000 }, async () => {
   await begin("/pages/video.html");
-  const measured = (order) => s.sound().then((sound) => sound.run(`(() => { const { session } = tests; session.lag = null; session.blip = {}; for (const told of ${JSON.stringify(order)}) session.measure(told); return session.lag; })()`));
-  assert.equal(await measured([{ heard: 5070 }, { played: 5000 }]), 0.07);
-  assert.equal(await measured([{ played: 5000 }, { heard: 5070 }]), 0.07);
+  const measured = (order) => s.sound().then((sound) => sound.run(`(() => { const { session } = tests; session.base = undefined; session.latency = 0; session.blip = {}; for (const told of ${JSON.stringify(order)}) session.measure(told); return session.base === undefined ? null : Math.round(session.lag * 1000); })()`));
+  assert.equal(await measured([{ heard: 5070 }, { played: 5000 }]), 70);
+  assert.equal(await measured([{ played: 5000 }, { heard: 5070 }]), 70);
   assert.equal(await measured([{ played: 5000 }]), null);
   await off();
 });
@@ -428,6 +493,7 @@ fresh("moving to a second tab leaves the first one paused and muted", { timeout:
   await begin("/pages/video.html?second");
   await s.until("the first tab to be quiet", () => first.run("v.paused"));
   assert.equal((await muted()).length, before.length + 1);
+  assert.match(await first.run(`document.querySelector('[data-music-remover="sign"]').shadowRoot.textContent`), /Cleaning moved to another tab/);
   await off();
   page = first;
   await page.run("v.muted = true; v.play(); 1");
@@ -439,4 +505,33 @@ fresh("moving to a second tab leaves the first one paused and muted", { timeout:
   await s.until("its sound to be allowed again", async () => (await muted()).length === before.length, 8000);
 });
 
+fresh("two quick clicks in a second tab never bring the first one's music back", { timeout: 90000 }, async () => {
+  const worker = await s.worker();
+  await begin("/pages/video.html");
+  const first = page, id = (await s.status()).tabId;
+  page = await s.show("/pages/video.html?second");
+  await s.pressTwice(page);
+  await sleep(3000);
+  const now = await s.status(), { muted } = await worker.run(`chrome.tabs.get(${id}).then((tab) => ({ muted: tab.mutedInfo.muted }))`);
+  assert.ok(now?.tabId === id || (muted && (await first.run("v.paused"))), "the first tab plays its own sound");
+  if (now) await (await s.sound()).run('tests.session.stop("you"); 1');
+  await first.run("v.pause()");
+});
+
 test("nothing went wrong unseen", () => assert.deepEqual(s.errors, []));
+
+test("where the viewer allowed the player's site, its picture is held as well", { timeout: 180000 }, async () => {
+  await s.close();
+  s = await stage({}, { allowed: true });
+  page = await s.show("/pages/inside.html?advert");
+  const inner = await s.chrome.attach((target) => target.type === "iframe" && target.url.includes("//localhost"));
+  await inner.run("v.muted = true; v.play()");
+  await click();
+  await inner.run("v.muted = false");
+  const status = await s.until("a decision", async () => { const now = await s.status(); return now?.state === "on" && now.reason !== "loose" && (now.mode === "clean" || now.reason === "slow") && now; }, 90000);
+  await s.playing(status.mode);
+  await s.until("the held picture", () => inner.run(`!!document.querySelector('${HELD}')`));
+  await inner.run("v.muted = true");
+  await off();
+  assert.deepEqual(s.errors, []);
+});

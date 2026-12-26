@@ -1,32 +1,48 @@
+<img src="extension/icons/128.png" width="72" alt="">
+
 # Halal Music Remover
 
-**Watch any video without its music. The voices stay, on almost any website, and nothing leaves your computer.**
+**Watch videos without the music. The voices stay.**
 
-A Chrome extension. Click the button while a video plays. The music goes, the voices carry on, and the picture stays in step with them. No account, no upload, no links to paste.
+A free Chrome extension for your computer. Click its icon while a video plays: the music goes, people keep talking, and the picture stays in step. No account, no upload, no links to paste.
 
-- **Made for any site you can open in Chrome.** It works on the sound of the tab, whatever the website. So far it has been tried briefly on YouTube, Facebook, Instagram reels and TikTok, and on our own test pages; see [what hasn't been tried](#what-hasnt-been-tried).
-- **Clear voices.** A real voice-separation model runs on your computer, and a second small one tidies up after it. See [the numbers](#how-good-is-it).
-- **When something goes wrong, it goes quiet.** If the engine breaks or your computer can't keep up, you hear silence, not the original. If cleaning ends without you asking for it, the tab is paused and muted.
-- **Private.** The models are part of the extension. It never contacts a server, and nothing you watch is saved or sent. It only remembers your settings: that you agreed at the start, and Automatic or Always quick.
+[Will it work for me?](#will-it-work-for-me) · [Install](#install) · [Use](#use) · [What it can't do](#what-it-cant-do) · [How good is it?](#how-good-is-it) · [Privacy](#privacy-and-permissions) · [For developers](#for-developers)
 
-**Everything that isn't a voice goes too.** Footsteps, rain, crowds and engines are removed or turned well down along with the music. Singing is a voice, so it stays: the extension takes out instruments, it doesn't judge songs.
+## Will it work for me?
+
+| You want to use it on | |
+| --- | --- |
+| YouTube, Facebook, Instagram reels, TikTok | Yes, but each has only been [tried briefly](#what-hasnt-been-tried) |
+| Other websites | It should: it cleans the sound of the tab, whatever the site. Most haven't been tried |
+| Netflix, Disney+ and other locked videos | No |
+| A phone | No |
+| A slow or busy computer | Yes, but less music goes and voices are less clear |
+| Quran recitation | Turn it off. There is no music to remove, and it can make parts too quiet |
+
+Two things to know first:
+
+- **Other sounds go too.** Footsteps, rain, crowds and engines are removed or turned well down along with the music.
+- **Singing stays.** Singing is a voice. The extension takes out instruments; it doesn't judge songs.
 
 ## Install
 
-It isn't in the Chrome Web Store and there is no ready-made download yet, so you build it from this code. You need [Node.js](https://nodejs.org) 22 or newer, and Chrome 116 or newer on a computer. Other Chromium browsers, such as Edge and Brave, should work but haven't been tried.
+It isn't in the Chrome Web Store and has no ready-made download yet. You need a computer with Chrome 116 or newer, and [Node.js](https://nodejs.org) 22.2 or newer (free).
 
-1. Get this code (**Code**, then **Download ZIP**, or `git clone`) and put it somewhere it can stay.
-2. In that folder, run `node tools/build.mjs`. It fetches one file set, ONNX Runtime Web, and checks its fingerprint.
-3. Open `chrome://extensions` and switch on **Developer mode** (top right).
-4. Choose **Load unpacked** and pick the `extension` folder.
-5. A page opens that says what the extension uses. Read it and press **I agree, turn it on**. Until then the button only opens that page.
-6. Click the puzzle piece next to the address bar, and pin **Halal Music Remover**.
+1. [Download the code](https://github.com/rakeenA/halalvideomusicremover/archive/refs/heads/live-extension.zip) and unzip it somewhere it can stay.
+2. Open a terminal in the unzipped folder, the one with `README.md` in it. On Windows 11, right-click inside the folder and choose **Open in Terminal**.
+3. Type `node tools/build.mjs` and press Enter. It downloads one missing part, ONNX Runtime Web, and checks that it is the right file. Wait for "extension/ is ready".
+4. In Chrome, open `chrome://extensions` and switch on **Developer mode** (top right).
+5. Click **Load unpacked** and pick the `extension` folder inside the unzipped folder.
+6. A page opens that says what the extension uses. Read it and press **I agree, turn it on**. Until then, the icon only opens that page.
+7. Click the puzzle piece next to the address bar and pin **Halal Music Remover**.
+
+Edge, Brave and other browsers built on Chromium should work too, but haven't been tried.
 
 ## Use
 
-Open a video and click the button, or press **Alt+Shift+M**. Click again to turn it off.
+Play a video and click the icon, or press **Alt+Shift+M**. Do the same again to turn it off.
 
-A small sign on the video says what is happening. The extension picks the better of two ways of working:
+It is silent for a moment while it gets ready. Then a small sign on the video says **Music removed**. The extension picks one of two ways of working, and **More** on the sign tells you which:
 
 | | Cleanest | Quick |
 | --- | --- | --- |
@@ -34,27 +50,66 @@ A small sign on the video says what is happening. The extension picks the better
 | Wait | Picture and sound run 2 to 4 seconds late, together | Almost none |
 | Used for | Lectures, news, documentaries, films | Shorts and reels, players inside other pages, slow computers |
 
-- **Cleanest** takes those few seconds again at every start and jump, and when you come back to the tab. The site's progress bar runs that far ahead of the picture. Captions wait with the picture on YouTube and other common players.
+- **Cleanest** needs those few seconds again at every start and jump, and when you come back to the tab. The site's progress bar runs that far ahead of the picture. Captions wait with the picture on YouTube and other common players.
 - **Quick** can always be chosen: **More**, then **Always quick**.
+
+**When something goes wrong, it goes quiet.** If it breaks or your computer can't keep up, you hear silence, not the music. If cleaning ends without you asking, the tab is paused and muted. One exception: if it can't start on a page at all, that page still plays its music, and a small window tells you.
+
+## What it can't do
+
+- **Locked videos.** Netflix, Disney+ and other sites that lock their videos (DRM) aren't supported. It says so and keeps the tab silent until you turn it off. We don't work around locks.
+- **Phones.** Chrome on phones has no extensions like this one.
+- **Every last scrap of music.** Now and then half a second gets through softly, mostly just after the music starts or when it takes an instrument for a voice.
+- **Singing.** It keeps voices, so it keeps singers.
+- **Quran recitation in quick mode.** Long, held sounds can come out too quiet. Clarity was 0.73 to 0.77 (1 is untouched) on two recordings of one recitation, with 6 to 8% of its moments nearly lost. The cleanest mode is much gentler (0.96, about 2%). It's best to turn the extension off.
+- **Whispering under loud music**, or several people shouting over it. Words can be lost.
+- **A computer that is fully busy.** When even quick mode can't keep up, parts of the sound go missing, in gaps of about half a second. The sign says so. Music doesn't get through.
+- **Two tabs at once.** Starting it in a second tab stops it in the first, which is paused and muted. A sign there says so.
+- **A TV or another screen.** If you cast a video, the TV plays it by itself, music and all. So the extension pauses it and says why. This hasn't been tried with a real TV.
+- **Following a link to another website.** The sound stays cleaned, in quick mode. Click the icon off and on for the cleanest voices there.
+
+### What hasn't been tried
+
+- **Most websites, and most long videos.** A test program tried the four sites named above, for 10 to 40 seconds each.
+- **A slow laptop.** We expect most to get Quick.
+- **Nasheeds and other singing**, beyond one voices-only nasheed. The cleanest mode lost none of it but made it a little less clear (0.83, where 1 is untouched).
+- **How well quick mode cleans film scenes.**
+
+<details>
+<summary>Exactly what was tried on real sites and long videos</summary>
+
+- Facebook in the cleanest mode for 32 seconds.
+- Instagram reels and TikTok in quick mode for 40 seconds.
+- YouTube for 10 seconds with the real voice model, because YouTube stops videos in the test browser.
+- Mostly signed out.
+- A nine-minute film played twice in quick mode, with 0.07 seconds of sound lost in all.
+- The cleanest mode played one film for nearly nine minutes, then dropped to quick mode when the laptop got busy, with about 3 seconds of sound lost at that point.
+
+</details>
 
 ## How good is it?
 
-Fourteen 30-second clips, eight in English and six in South Asian languages, with music and sound effects, against [NoMusic](https://github.com/mohamedsadiqaguenaou/NoMusic), the best free extension we know that also works on any site. Typical result, worst clip in brackets.
+We compared it with [NoMusic](https://github.com/mohamedsadiqaguenaou/NoMusic), another free extension that cleans the sound of any tab. **Cleanest keeps voices much clearer. On a slow or busy computer, NoMusic is as good or better.**
+
+Fourteen 30-second clips with music and sound effects, eight in English and six in South Asian languages. Typical result, worst clip in brackets.
 
 | | Music left, speech over music | Voice clarity | Music left, film scenes | Voice clarity |
 | --- | --- | --- | --- | --- |
 | NoMusic 3.1.1 | -22.7 dB (-16.3) | 0.82 (0.63) | -26.9 dB (-17.3) | 0.53 (0.20) |
 | **Cleanest** | **-26.8 dB (-20.1)** | **0.92 (0.83)** | **-27.5 dB (-20.9)** | **0.66 (0.43)** |
-| Quick | -21.1 dB (-16.0) | 0.84 (0.69) | | |
-| Quick, light model for very slow computers | -17.4 dB (-12.0) | 0.75 (0.63) | | |
+| Quick | -21.1 dB (-16.0) | 0.84 (0.69) | not tested | not tested |
+| Quick, light model for very slow or busy computers | -17.4 dB (-12.0) | 0.75 (0.63) | not tested | not tested |
 
-Music left: -20 dB means a hundredth of its energy remains. Voice clarity (ESTOI) runs from 0 to 1.
+**Music left:** lower is better. -20 dB means a hundredth of its energy remains. **Voice clarity** (ESTOI): from 0 to 1, higher is better.
 
-**Cleanest keeps voices much clearer. On a slow or busy computer, NoMusic is as good or better:** there the extension uses Quick, which is about level with NoMusic, and on a very slow or busy one a lighter model, which is worse than NoMusic.
+Quick is about level with NoMusic. The light model is worse.
 
-The table was scored from sound files. For Cleanest, the big model ran in Python, the way the extension runs it but hearing 0.3 seconds ahead instead of 0.2; the last steps, and all of Quick, are the extension's own code. Several clips share the same music, so this is fewer than fourteen different pieces.
+<details>
+<summary>How this was measured, and three clips recorded live in Chrome</summary>
 
-**Live in Chrome.** Three of the clips were also played in Chrome and recorded as you would hear them, in the cleanest mode, on a laptop with an Intel i5-13420H that was about a third busy. NoMusic's numbers are from files of the same clips.
+The table was scored from sound files. For Cleanest, the big model ran in Python, the way the extension runs it but hearing 0.3 seconds ahead instead of 0.2. The last steps, and all of Quick, are the extension's own code. Several clips share the same music, so this is fewer than fourteen different pieces.
+
+Three of the clips were also played in Chrome and recorded as you would hear them, in the cleanest mode, on a laptop with an Intel i5-13420H that was about a third busy. NoMusic's numbers are from files of the same clips.
 
 | | Music left, live | NoMusic | Voice clarity, live | NoMusic |
 | --- | --- | --- | --- | --- |
@@ -64,59 +119,46 @@ The table was scored from sound files. For Cleanest, the big model ran in Python
 
 There were no gaps, picture and sound ran 3.1 seconds late together, and the scores were within 0.6 dB of the same clips' file scores. Fixes for busy computers were made after this recording, and it hasn't been repeated since.
 
-## What hasn't been tried
+</details>
 
-- **Most websites, and long videos.** A test program tried a few videos: Facebook in the cleanest mode for 32 seconds, Instagram reels and TikTok in quick mode for 40 seconds, and YouTube for 10 seconds with the real voice model, because YouTube stops videos in the test browser. Mostly signed out. A nine-minute film played twice in quick mode, with 0.07 seconds of sound lost in all. The cleanest mode played one film for nearly nine minutes, then dropped to quick mode when the laptop got busy, with about 3 seconds of sound lost at that point.
-- **A slow laptop.** We expect most to get Quick.
-- **Nasheeds and other singing**, beyond one voices-only nasheed: the cleanest mode lost none of it but made it a little less clear (0.83, where 1 is untouched).
-- **Quick mode on film scenes**, which is why its cells above are empty.
+## Privacy and permissions
 
-## What it can't do
+**Nothing you watch is saved or sent.** The voice models are part of the extension, and it never contacts a server. It only works in a tab where you clicked.
 
-- **In 3.0.2, double-clicking the icon in a second tab can bring back the first tab's music.** Click it once. The fix comes with 3.0.3.
-- **Locked videos.** Netflix, Disney+ and other sites that lock their videos (DRM) aren't supported. It says so and keeps the tab silent until you turn it off. We don't work around locks.
-- **Phones.** Chrome on phones has no extensions like this one.
-- **Every last scrap of music.** Now and then half a second gets through softly, mostly just after the music starts or when the model takes an instrument for a voice.
-- **Singing.** It keeps voices, so it keeps singers.
-- **Quran recitation in quick mode.** Parts of long, held sounds are turned down: clarity was 0.73 to 0.77 on two recordings of one recitation, with 6 to 8% of its moments nearly lost. The cleanest mode is much gentler (0.96, about 2%). There is no music to remove, so it's best to turn the extension off.
-- **Following a link to another website.** The sound stays cleaned, in quick mode. Click the button off and on for the cleanest voices there: Chrome only lets the extension touch the page you clicked on.
-- **Whispering under loud music**, or several people shouting over it, can lose words.
-- **A computer that is fully busy.** When even quick mode can't keep up, parts of the sound go missing, in gaps of about half a second. The sign says so. Music doesn't get through.
-- **Two tabs at once.** Starting it in a second tab stops it in the first, which is paused and muted.
-
-## What it asks for, and why
-
-Chrome may warn that it can "read and change all your data on all websites". That is Chrome's wording for `tabCapture`, the permission to take over a tab's sound. The extension only works in the tab where you click it, unless you allow more.
+Chrome may warn that it can "read and change all your data on all websites". That is Chrome's wording for `tabCapture`, the permission to take over a tab's sound.
 
 | Permission | Why |
 | --- | --- |
-| `activeTab` | Work in the tab where you click the button, on the site you clicked on |
+| `activeTab` | Work in the tab where you click the icon, on the site you clicked on |
 | `tabCapture` | Take over that tab's sound to clean it |
 | `offscreen` | Clean the sound in a hidden page of its own |
 | `scripting` | Hold the picture back and show the small sign |
-| `storage` | Remember that you agreed, and whether you prefer Automatic or Always quick |
-| One other site at a time, *only if you allow it* | Hold the picture of a player from that site inside another page |
+| `storage` | Remember that you agreed, and whether you chose Automatic or Always quick. Until Chrome closes, also which tabs it cleaned or muted |
+| One other site, *only if you allow it* | Get the cleanest voices in a player from that site inside another page. It asks for one site at a time, and only `http` and `https` pages. If you say no, that player is cleaned in quick mode |
 
-Each time you turn it on, it plays one tone in the page: 0.03 seconds, very soft and too high for most people to hear. If the tone isn't picked up, the next page you open in that tab plays it once more. It is only there to time how late the sound arrives, so that picture and voices match.
+Each time you turn it on, it plays one tone in the page: 0.03 seconds, very soft and too high for most people to hear. It times how late the sound arrives, so that picture and voices match. If the tone isn't picked up, the next page you open in that tab plays it once more.
 
-## Check it yourself
+## For developers
 
-You need Node.js, FFmpeg for the test videos, and Chrome.
+A voice-separation model (SCNet) and a small speech model (FastEnhancer) run on the computer's processor, inside the extension. [How it works](docs/how-it-works.md) explains the design. [spike/](spike/) holds the experiments, and the scripts behind the numbers above.
+
+To run the tests you need Node.js, Chrome, and FFmpeg with its `flite` voice for the test videos:
 
 ```
 node tools/build.mjs
-node --test test/sound.test.mjs test/package.test.mjs
+node --test test/*.test.mjs
 node test/browser/make-media.mjs
 node --test test/browser/extension.test.mjs
 ```
 
-The browser tests use the real models, in a copy of the extension with a few lines added so that they can listen in ([rig.mjs](test/helpers/rig.mjs)). The extension itself has no test tools in it. On a slow or busy computer the cleanest mode never starts, so set `PRETEND=1` to put a stand-in where the big model goes and check everything around it.
+- The tests look for Chrome in its usual place on Windows. Anywhere else, put its path in `CHROME`.
+- The first tests need no browser. They run the real files with a stand-in for Chrome and the sound hardware: sleep and wake, headphones pulled out, two tabs, impatient clicks, messages that don't come from us. They take a few minutes.
+- The browser tests use the real models, in a copy of the extension with a few lines added so that they can listen in ([rig.mjs](test/helpers/rig.mjs)). The extension itself has no test tools in it.
+- On a slow or busy computer the cleanest mode never starts. Set `PRETEND=1` to put a stand-in where the big model goes and check everything around it.
 
-[How it works](docs/how-it-works.md) explains the design. [spike/](spike/) holds the experiments behind it, and the scripts that made the numbers above.
+## Credits and licences
 
-## Credits
-
-Built with Claude, Anthropic's AI, directed by [Rakeen](https://github.com/rakeenA). It stands on [SCNet](https://github.com/starrytong/SCNet), [FastEnhancer](https://github.com/aask1357/fastenhancer) and [ONNX Runtime](https://onnxruntime.ai); [who made what, and under which licence](THIRD_PARTY.md).
+Built with Claude, Anthropic's AI, directed by [Rakeen](https://github.com/rakeenA). It stands on [SCNet](https://github.com/starrytong/SCNet), [FastEnhancer](https://github.com/aask1357/fastenhancer), [Silero VAD](https://github.com/snakers4/silero-vad) and [ONNX Runtime](https://onnxruntime.ai). [Who made what, and under which licence](THIRD_PARTY.md).
 
 The code here is [GPL-3.0](LICENSE). The models have their own terms. FastEnhancer's author says some of its training data was for non-commercial use, so **using its weights commercially is at your own risk**. This extension is free and sells nothing.
 

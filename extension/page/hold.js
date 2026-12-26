@@ -18,6 +18,11 @@ class Stopwatch {
     this.total = this.read();
     this.since = on ? performance.now() : null;
   }
+  /** Show this much from now on. */
+  set(total, on) {
+    this.total = total;
+    this.since = on ? performance.now() : null;
+  }
   read() {
     return this.total + (this.since === null ? 0 : performance.now() - this.since);
   }
@@ -31,12 +36,12 @@ class Stopwatch {
     this.stats = { shown: 0, dropped: 0, failed: 0 };
     this.taken = new Stopwatch(); // runs while the page plays
     this.played = new Stopwatch(); // the same, as heard: `lag` later
-    this.canvas = document.createElement("canvas");
-    this.canvas.dataset.musicRemover = "picture";
+    this.turns = new Set(); // stops and starts on their way to it
+    this.canvas = musicRemover.mark(document.createElement("canvas"), "picture");
     this.pen = this.canvas.getContext("2d", { alpha: false });
     this.captions = new musicRemover.Captions(video, this.canvas);
     this.listen = new AbortController();
-    const on = (target, names, act) => names.split(" ").forEach((name) => target.addEventListener(name, act, { signal: this.listen.signal, passive: true }));
+    const on = (target, names, act) => names.split(" ").forEach((name) => target.addEventListener(name, (event) => event.isTrusted && act(event), { signal: this.listen.signal, passive: true }));
     on(video, "pause", () => video.ended || this.run(false)); // at the end, what is still on its way plays out
     on(video, "play", () => {
       this.run(true);
@@ -46,7 +51,7 @@ class Stopwatch {
     on(video, "emptied", () => (this.swapped = true));
     on(video, "seeking", () => this.swapped || this.continues() || this.jump());
     on(document, "fullscreenchange", () => this.place(true));
-    on(document, "visibilitychange", () => document.hidden || this.flush());
+    on(document, "visibilitychange", () => document.hidden || this.wake());
     on(video, "pointermove", () => this.reveal());
     this.watcher = new ResizeObserver(() => this.place(true));
     this.watcher.observe(video);
@@ -63,6 +68,7 @@ class Stopwatch {
     const change = (lag - this.lag) * 1000;
     this.lag = lag;
     this.hold += change;
+    if (this.taken.since === null) this.played.total += change; // standing still: it will start that much later
     for (const slot of this.queue) slot.due += change;
   }
   setDelay(delay) {
@@ -72,7 +78,16 @@ class Stopwatch {
   }
   run(playing) {
     this.taken.run(playing);
-    setTimeout(() => this.played.run(playing), this.lag * 1000); // every stop and start, however short
+    const turn = setTimeout(() => { this.turns.delete(turn); this.played.run(playing); }, this.lag * 1000); // every stop and start, however short
+    this.turns.add(turn);
+  }
+  /** Seen again. Chrome lets the clocks of a hidden page run late, so set the second one by the first. */
+  wake() {
+    const playing = this.taken.since !== null;
+    for (const turn of this.turns) clearTimeout(turn);
+    this.turns.clear();
+    this.played.set(this.taken.read() + (playing ? 0 : this.lag * 1000), playing);
+    this.flush();
   }
   /** Not every "seek" is a jump: a video may loop, or its player may hop over a tiny hole. */
   continues() {
