@@ -73,7 +73,7 @@ It is silent for a moment while it gets ready. Then a small sign on the video sa
 
 ### What hasn't been tried
 
-- **Version 3.0.3 in Chrome itself.** The results here come from earlier versions.
+- **Version 3.0.3 isn't finished.** Its first run in Chrome, without the big voice model: 29 tests passed, 2 failed (one with a locked video, one with sound that came late on a busy laptop) and 2 were skipped. The other results here come from earlier versions.
 - **Most websites, and most long videos.** A test program tried the four sites named above, for 10 to 40 seconds each.
 - **A slow laptop.** We expect most to get Quick.
 - **Nasheeds and other singing**, beyond one voices-only nasheed. The cleanest mode lost none of it but made it a little less clear (0.83, where 1 is untouched).
