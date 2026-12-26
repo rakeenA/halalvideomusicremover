@@ -73,6 +73,7 @@ There were no gaps, picture and sound ran 3.1 seconds late together, and the sco
 
 ## What it can't do
 
+- **In 3.0.2, double-clicking the icon in a second tab can bring back the first tab's music.** Click it once. The fix comes with 3.0.3.
 - **Locked videos.** Netflix, Disney+ and other sites that lock their videos (DRM) aren't supported. It says so and keeps the tab silent until you turn it off. We don't work around locks.
 - **Phones.** Chrome on phones has no extensions like this one.
 - **Every last scrap of music.** Now and then half a second gets through softly, mostly just after the music starts or when the model takes an instrument for a voice.
