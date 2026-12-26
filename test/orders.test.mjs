@@ -62,7 +62,13 @@ async function play(story) {
   };
   const events = {
     click,
-    go: (id) => { viewers.get(id).quieted = false; b.navigate(id, `https://video.example/${b.now}`); },
+    go: (id) => {
+      const tab = b.tab(id), viewer = viewers.get(id);
+      // Chrome refused this tab, it was never quiet, and the viewer was told so. A new page takes the "!" away, and nothing is being cleaned.
+      if (viewer.wants === "on" && !viewer.safe && !tab.captured && !tab.muted && /can still be heard/.test(tab.title)) viewer.wants = "off";
+      viewer.quieted = false;
+      b.navigate(id, `https://video.example/${b.now}`);
+    },
     close: (id) => { b.close(id); viewers.delete(id); },
     crash: () => { if (!b.sound) return; for (const viewer of viewers.values()) { viewer.room += CRASH; viewer.upset = b.now; } b.crash(); },
     /** The sound part stays, but its engine fails: silence, and "Try again" on the sign. */
