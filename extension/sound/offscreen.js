@@ -43,7 +43,7 @@ async function start({ streamId, tabId, choice }) {
   }
 }
 
-/** Minutes to wait before asking a computer that was too slow once more. */
+/** Minutes to wait before asking a computer that was too slow once more. The last one goes on for as long as it takes. */
 const PATIENCE = [0.75, 2, 5, 10];
 
 /** Seconds with holes in the sound after which the viewer is asked: wait, or turn it off? */
@@ -55,8 +55,11 @@ const threads = (cores = navigator.hardwareConcurrency || 2) => Math.max(1, Math
 class Engine {
   constructor() {
     this.small = this.hire("engine.js", (data) => {
-      if (data.ready) this.isReady(data.hop);
-      if (data.ready) this.light = data.light;
+      if (data.ready) {
+        Object.assign(this, { hop: data.hop, light: data.light });
+        this.isReady();
+        this.smallTimed?.();
+      }
       if (data.progress) session?.progress(data.progress);
     });
     this.ready = new Promise((yes, no) => { this.isReady = yes; this.isBroken = no; });
@@ -82,17 +85,23 @@ class Engine {
     return (this.plan ??= new Promise((yes) => {
       this.timed = yes;
       this.large = this.hire("voices-worker.js", async ({ seconds }) => {
-        this.timed(cleanest(seconds, await this.ready));
+        await this.ready;
+        this.timed(cleanest(seconds, this.hop));
       });
       const wire = new MessageChannel();
       this.small.postMessage({ big: wire.port1 }, [wire.port1]);
       this.large.postMessage({ port: wire.port2, threads: threads() }, [wire.port2]);
     }));
   }
+  /** Both models, one after the other: a busy start says nothing about now. */
   timeAgain() {
     return (this.plan = new Promise((yes) => {
       this.timed = yes;
-      this.large.postMessage({ again: true });
+      this.smallTimed = () => {
+        this.smallTimed = null;
+        this.large.postMessage({ again: true });
+      };
+      this.small.postMessage({ again: true });
     }));
   }
 }
@@ -114,6 +123,8 @@ class Session {
   }
   /** After a failure, or a locked page left behind: start over on the sound we already hold. */
   async again() {
+    clearTimeout(this.trying);
+    this.trying = null;
     this.context?.close();
     Object.assign(this, { state: "loading", why: null, mode: null, plan: null, cleanest: null, preparing: false, slow: false, resting: false, behind: 0, counts: { late: 0, played: 0 }, round: 0, work: null });
     this.update();
@@ -128,7 +139,7 @@ class Session {
     this.node = new AudioWorkletNode(context, "cleaner", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit" });
     this.node.port.onmessage = ({ data }) => {
       if (data.count) this.count(data.count);
-      if (data.blip) this.blip = this.heardAt(data.blip);
+      if (data.blip) this.measure({ heard: this.heardAt(data.blip) });
     };
     this.node.onprocessorerror = () => this.fail("The sound player stopped.");
     const wire = new MessageChannel();
@@ -164,9 +175,12 @@ class Session {
       }
       if (message.listen) {
         this.timed = true; // once is enough: a new page in this tab need not play it again
+        this.blip = {};
         this.node?.port.postMessage({ listen: true });
+        // Not heard? Then the next page may try, one time.
+        setTimeout(() => { if (!this.lag && !this.triedAgain) { this.triedAgain = true; this.timed = false; } }, 5000);
       }
-      if (message.blip) this.measure(message.blip);
+      if (message.blip) this.measure({ played: message.blip });
       // Sound from before the jump is still arriving; let it pass first.
       if (message.jumped && this.mode === "clean") setTimeout(() => (this.stopped || this.mode !== "clean" ? null : this.restart()), CAPTURE_LAG * 1000);
       if (message.choice) {
@@ -217,8 +231,8 @@ class Session {
   }
   /** Too slow a moment ago may only mean busy: a page still loading, say. */
   tryLater() {
-    const minutes = PATIENCE[this.tries ?? 0];
-    if (!minutes || this.trying) return;
+    const minutes = PATIENCE[Math.min(this.tries ?? 0, PATIENCE.length - 1)];
+    if (this.trying) return;
     this.tries = (this.tries ?? 0) + 1;
     this.trying = setTimeout(async () => {
       if (this.stopped || !engine) return;
@@ -272,9 +286,9 @@ class Session {
     const { contextTime, performanceTime } = this.context.getOutputTimestamp();
     return performance.timeOrigin + performanceTime + (time - contextTime) * 1000;
   }
-  /** The page played the blip at this moment. */
-  measure(played) {
-    const lag = (this.blip - played) / 1000;
+  /** When the page played the blip, and when we heard it. On a busy computer either can be told first. */
+  measure(told) {
+    const { heard, played } = Object.assign((this.blip ??= {}), told), lag = (heard - played) / 1000;
     if (!(lag > 0.01 && lag < 0.6)) return;
     this.lag = lag;
     this.update();

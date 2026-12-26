@@ -96,7 +96,7 @@ Chrome may warn that it can "read and change all your data on all websites". Tha
 | `storage` | Remember that you agreed, and whether you prefer Automatic or Always quick |
 | One other site at a time, *only if you allow it* | Hold the picture of a player from that site inside another page |
 
-Each time you turn it on, it plays one tone in the page: 0.03 seconds, very soft and too high for most people to hear. It is only there to time how late the sound arrives, so that picture and voices match.
+Each time you turn it on, it plays one tone in the page: 0.03 seconds, very soft and too high for most people to hear. If the tone isn't picked up, the next page you open in that tab plays it once more. It is only there to time how late the sound arrives, so that picture and voices match.
 
 ## Check it yourself
 

@@ -7,8 +7,20 @@ export async function stage(roots = {}, { pretend = !!process.env.PRETEND, exten
   const web = await serve({ "/pages/": "test/pages", "/shorts/": "test/pages", "/media/": "test/browser/media", ...roots });
   const copy = rig(extension, { pretend });
   const chrome = await open({ extension: copy.folder, headless: !process.env.SHOW });
-  const worker = () => chrome.attach((target) => target.type === "service_worker" && target.url.includes(chrome.extensionId));
-  await (await worker()).run("chrome.storage.local.set({ agreed: true })"); // one test takes this back
+  const worker = () => chrome.attach((target) => target.type === "service_worker" && target.url.includes(chrome.extensionId), 240); // a busy computer takes its time
+  const end = async () => {
+    await chrome.close();
+    web.close();
+    copy.remove();
+  };
+  try {
+    const background = await worker();
+    for (let i = 0; i < 100 && !(await background.run("!!globalThis.chrome?.storage")); i++) await sleep(150); // it can answer before Chrome has set it up
+    await background.run("chrome.storage.local.set({ agreed: true })"); // one test takes this back
+  } catch (error) {
+    await end(); // or it would stay open for ever
+    throw error;
+  }
   const errors = [], told = new Set();
   let tabs = 0;
   chrome.on((message) => {
@@ -78,9 +90,7 @@ export async function stage(roots = {}, { pretend = !!process.env.PRETEND, exten
     },
     async close() {
       clearInterval(keep);
-      await chrome.close();
-      web.close();
-      copy.remove();
+      await end();
     },
   };
 }

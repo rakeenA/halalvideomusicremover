@@ -18,7 +18,7 @@
   };
   static LOOK = `
       :host { color-scheme: dark }
-      .pill { font: 500 13px/1.4 system-ui, "Segoe UI", sans-serif; color: #f3f7f4; background: #14201acc; backdrop-filter: blur(14px) saturate(1.3); border-radius: 18px; box-shadow: 0 1px 2px #0004, 0 6px 20px #0005; width: max-content; max-width: 290px; opacity: 1; transition: opacity .25s }
+      .pill { font: 500 13px/1.4 system-ui, "Segoe UI", sans-serif; color: #f3f7f4; background: #14201acc; backdrop-filter: blur(14px) saturate(1.3); border-radius: 18px; box-shadow: 0 1px 2px #0004, 0 6px 20px #0005; width: max-content; max-width: min(290px, 100vw - 24px); opacity: 1; transition: opacity .25s }
       .pill.rest { opacity: 0; pointer-events: none }
       .top { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px }
       .dot { width: 8px; height: 8px; border-radius: 50%; background: #58c98c; flex: none }
@@ -26,7 +26,7 @@
       .bad .dot { background: #f0a27c }
       @keyframes turn { to { rotate: 1turn } }
       @media (prefers-reduced-motion: reduce) { .busy .dot { animation-duration: 3s } .pill { transition: none } }
-      .name { margin-right: 6px } .top { white-space: nowrap } .long { max-width: 360px } .long .note { max-width: 300px }
+      .name { margin-right: 6px } .top { white-space: nowrap } .top button { flex: none } .long .name { white-space: normal; text-wrap: balance }
       button { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; border-radius: 12px; padding: 4px 11px; background: #ffffff1f }
       button:hover { background: #ffffff33 } button:active { background: #ffffff26 }
       button:focus-visible { outline: 2px solid #9be0bd; outline-offset: 1px }
@@ -116,7 +116,7 @@
   }
   /** Sit in the top left corner of the video. */
   sit(box) {
-    const left = Math.max(12, Math.min(innerWidth - 220, (box?.left ?? 0) + 12)), top = Math.max(12, Math.min(innerHeight - 60, (box?.top ?? 0) + 12));
+    const left = Math.max(12, Math.min(innerWidth - (this.pill.offsetWidth || 208) - 12, (box?.left ?? 0) + 12)), top = Math.max(12, Math.min(innerHeight - 60, (box?.top ?? 0) + 12));
     this.host.style.left = `${left}px`;
     this.host.style.top = `${top}px`;
   }

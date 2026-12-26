@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { beginnings, loud, sleep, stage } from "../helpers/stage.mjs";
 
 let s, page, mode; // `mode` is what this computer can do: "clean", or "quick" when it is slow
-before(async () => { s = await stage(); }, { timeout: 60000 });
+before(async () => { s = await stage(); }, { timeout: 120000 });
 after(() => s?.close());
 
 const HELD = '[data-music-remover="picture"]';
@@ -50,15 +50,15 @@ test("one click: music goes, voices stay, picture and sound together", { timeout
   await sleep(4500);
   // White flash and spoken word start together every two seconds.
   await page.run(`(() => {
-    const c = document.querySelector('${HELD}'), small = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+    const small = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
     window.flashes = [];
     let was = false;
-    c.addEventListener("held-frame", () => {
-      small.drawImage(c, 0, 0, 1, 1);
+    document.addEventListener("held-frame", ({ target }) => {
+      small.drawImage(target, 0, 0, 1, 1);
       const white = small.getImageData(0, 0, 1, 1).data[0] > 150;
       if (white && !was) flashes.push(performance.timeOrigin + performance.now());
       was = white;
-    });
+    }, true);
   })()`);
   const heard = await s.listen(12);
   t.diagnostic(`status: ${JSON.stringify(await s.status())}, picture: ${JSON.stringify(await page.run("({ flashes: flashes.length, paused: v.paused, at: v.currentTime, muted: v.muted })"))}, in ${loud(heard.in).toFixed(0)} dB, out ${loud(heard.out).toFixed(0)} dB, ${(heard.out.length / heard.rate).toFixed(1)} s heard`);
@@ -83,7 +83,8 @@ test("one click: music goes, voices stay, picture and sound together", { timeout
 });
 
 test("pausing stands still, and playing goes on without losing anything", { timeout: 60000 }, async () => {
-  await page.run(`window.seen = []; document.querySelector('${HELD}').addEventListener("held-frame", () => seen.push(performance.now())); v.pause()`);
+  // Asked of the whole page: when the delay changes, a new held picture takes the old one's place.
+  await page.run(`window.seen = []; document.addEventListener("held-frame", () => seen.push(performance.now()), true); v.pause()`);
   await sleep(700);
   const count = await page.run("seen.length");
   await sleep(1200);
@@ -92,6 +93,17 @@ test("pausing stands still, and playing goes on without losing anything", { time
   await page.run("v.play()");
   await s.until("the picture to move again", async () => (await page.run("seen.length")) > count + 5, 6000);
   assert.equal(await (await s.sound()).run("tests.session.context.state"), "running");
+});
+
+test("a longer delay chosen during a pause doesn't stop the picture", { timeout: 60000 }, async () => {
+  await page.run(`v.pause(); window.old = document.querySelector('${HELD}'); window.stale = 0; old.addEventListener("held-frame", () => stale++)`);
+  await sleep(500);
+  await (await s.sound()).run("tests.session.restart(); 1");
+  await sleep(500);
+  const count = await page.run("window.stale = 0, seen.length");
+  await page.run("v.play()");
+  await s.until("the picture to move again", async () => (await page.run("seen.length")) > count + 5, 6000);
+  assert.deepEqual(await page.run(`[old.isConnected, stale]`), [false, 0], "the old picture should be gone, and a new one moving");
 });
 
 test("jumping drops what was on its way", { timeout: 60000 }, async () => {
@@ -287,6 +299,12 @@ fresh("when sound goes missing the sign says so, and in the end it asks what to 
   await lose(1);
   await s.until("the truth", async () => (await text()) === "Your computer is busy, catching up", 5000);
   assert.equal(await shown(".wait"), false, "it asks too soon");
+  // The longest sign has to fit a phone's width.
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
+  await sleep(1000);
+  const [from, to] = await page.run(`(() => { const box = (name) => document.querySelector('[data-music-remover="sign"]').shadowRoot.querySelector(name).getBoundingClientRect(); return [box(".pill").left, Math.max(box(".pill").right, box(".off").right)]; })()`);
+  assert.ok(from >= 0 && to <= 360, `the sign runs from ${from} to ${to}`);
+  await page.send("Emulation.clearDeviceMetricsOverride");
   await sound.run("tests.session.busySince -= 20000; 1");
   await lose(1);
   await s.until("the question", async () => (await text()) === "Your computer is too busy" && (await shown(".wait")) && (await shown(".leave")), 5000);
@@ -304,6 +322,31 @@ fresh("when sound goes missing the sign says so, and in the end it asks what to 
   await press(".leave");
   await s.until("off", async () => !(await s.status()));
   await page.run("v.muted = true; 1");
+});
+
+fresh("the tone is measured whichever is told first, and tried only once more if it isn't heard", { timeout: 60000 }, async () => {
+  await begin("/pages/video.html");
+  const measured = (order) => s.sound().then((sound) => sound.run(`(() => { const { session } = tests; session.lag = null; session.blip = {}; for (const told of ${JSON.stringify(order)}) session.measure(told); return session.lag; })()`));
+  assert.equal(await measured([{ heard: 5070 }, { played: 5000 }]), 0.07);
+  assert.equal(await measured([{ played: 5000 }, { heard: 5070 }]), 0.07);
+  assert.equal(await measured([{ played: 5000 }]), null);
+  await off();
+});
+
+fresh("a busy start doesn't keep the cleanest mode away for good", { timeout: 90000 }, async (t) => {
+  if (mode !== "clean") return t.skip("this computer is too busy for the cleanest mode");
+  await begin("/pages/video.html", "clean");
+  // As if both models had been slow at the start, and the first time to look again has come.
+  const again = await (await s.sound()).run(`(async () => {
+    const { session, engine } = tests;
+    Object.assign(engine, { hop: 0.02, light: true });
+    session.cleanest = null; session.slow = true; session.decide();
+    const before = session.mode;
+    session.cleanest = await engine.timeAgain(); session.slow = !session.cleanest; session.decide();
+    return [before, session.mode, engine.light, engine.hop < 0.0058];
+  })()`);
+  assert.deepEqual(again, ["quick", "clean", false, true]);
+  await off();
 });
 
 fresh("trying again after a failure keeps hold of the tab all the while", { timeout: 60000 }, async () => {

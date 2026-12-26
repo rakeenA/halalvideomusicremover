@@ -104,7 +104,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   /**
    * How long does this page's sound take to reach the extension? Play one short blip, too high and too
    * soft to hear and in a tab that is silent anyway, and let the other side time it. Once each time the
-   * viewer turns cleaning on: the next pages of the tab use what was found.
+   * viewer turns cleaning on: the next pages of the tab use what was found (or try once more, if nothing was).
    */
   async function blip() {
     if (blipped || !top) return;

@@ -3,7 +3,7 @@
 import * as ort from "../vendor/ort.wasm.min.mjs";
 import { cleanChain, LAG, quickChain } from "./chain.js";
 import { loadDetector } from "./gate.js";
-import { Quick } from "./quick.js";
+import { lookUp, Quick } from "./quick.js";
 import { Slices } from "./slices.js";
 import { HOP, loadSpeech } from "./speech.js";
 import { RATE, WINDOW } from "./voices.js";
@@ -11,6 +11,7 @@ import { RATE, WINDOW } from "./voices.js";
 const file = (path) => new URL(path, import.meta.url).href;
 const failed = (error) => postMessage({ failed: String(error?.stack || error) });
 let newSpeech, newDetector, pipe, big, job = null; // `job` is what is being cleaned right now
+const models = {};
 let bigBusy = false, nextId = 0;
 const asked = new Map();
 
@@ -20,17 +21,10 @@ self.onmessage = async ({ data }) => {
       ort.env.wasm.wasmPaths = file("../vendor/");
       ort.env.logLevel = "error";
       ort.env.wasm.numThreads = 1; // the model is tiny: more threads would only wait for each other
-      // The light one lets clearly more music through, so it is only for computers that can't keep up with the better one.
       newDetector = await loadDetector(ort, file("../models/voice-or-not.onnx"));
-      let hop, light;
-      for (const name of ["speech", "speech-light"]) {
-        newSpeech = await loadSpeech(ort, file(`../models/${name}.onnx`));
-        hop = await timed(newSpeech(), newDetector());
-        light = name === "speech-light";
-        if (hop < (HOP / RATE) * 0.65) break;
-      }
-      postMessage({ ready: true, hop, light });
+      await choose();
     }
+    if (data.again) await choose(); // the computer may be less busy now
     if (data.big) {
       big = data.big;
       big.onmessage = ({ data }) => {
@@ -47,16 +41,28 @@ self.onmessage = async ({ data }) => {
   }
 };
 
+/** Which speech model? The light one lets clearly more music through, so it is only for computers that can't keep up with the better one. */
+async function choose() {
+  for (const name of ["speech", "speech-light"]) {
+    const speech = (models[name] ??= await loadSpeech(ort, file(`../models/${name}.onnx`))), hop = await timed(speech(), newDetector()), light = name === "speech-light";
+    if (!light && hop >= (HOP / RATE) * 0.65) continue;
+    newSpeech = speech; // counts from the next start or change of mode
+    return postMessage({ ready: true, hop, light });
+  }
+}
+
 /** Seconds per hop, once warm, for the speech model and its share of the detector. */
 async function timed(speech, detect) {
   const times = [], hum = Float32Array.from({ length: HOP }, (_, i) => 0.05 * Math.sin(i * 0.05));
   for (let i = 0; i < 60; i++) {
+    await lookUp(); // sound that is being cleaned meanwhile goes first
     const began = performance.now();
     await speech(hum.slice());
     times.push((performance.now() - began) / 1000);
   }
   const block = new Float32Array(512);
   for (let i = 0; i < 5; i++) await detect(block);
+  await lookUp();
   const began = performance.now();
   for (let i = 0; i < 10; i++) await detect(block);
   const share = ((performance.now() - began) / 10000) * (HOP / RATE / 0.032);

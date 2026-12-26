@@ -48,7 +48,7 @@ registerProcessor("cleaner", class extends AudioWorkletProcessor {
         this.pipe.onmessage = ({ data }) => data.epoch === this.epoch && this.shelf.put(data.start, data.left, data.right);
       }
       if (data.restart) this.restart(data.restart);
-      if (data.listen) this.ear = { left: Math.round((sampleRate * 3) / 128), usual: 1e-7 };
+      if (data.listen) this.ear = { left: Math.round((sampleRate * 3) / 128), usual: 1e-7, since: null, blocks: 0 };
     };
   }
   /** Forget everything heard so far, and go on from the next block in this mode. */
@@ -61,19 +61,28 @@ registerProcessor("cleaner", class extends AudioWorkletProcessor {
     this.shelf.clear();
     this.pipe.postMessage({ restart: { epoch: this.epoch, at, mode, delay, plan } });
   }
-  /** Waits for the blip: how strong is that one pitch in this block, compared with the blocks before? */
+  /**
+   * Waits for the blip: how strong is that one pitch in this block, compared with the blocks before?
+   * Each block is faded in and out first. Cut off sharply, a loud word would seem to hold every pitch there is.
+   * A click really does hold them all, but only for a moment: the blip lasts.
+   */
   hark(sound) {
     let re = 0, im = 0;
     for (let i = 0; i < sound.length; i++) {
       const turn = (2 * Math.PI * BLIP * i) / sampleRate;
-      re += sound[i] * Math.cos(turn);
-      im += sound[i] * Math.sin(turn);
+      const part = sound[i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / sound.length));
+      re += part * Math.cos(turn);
+      im += part * Math.sin(turn);
     }
     const power = (re * re + im * im) / sound.length ** 2;
-    if (power > 4e-6 && power > this.ear.usual * 30) {
-      this.port.postMessage({ blip: currentTime });
+    if (power > 5e-6 && power > this.ear.usual * 30) {
+      this.ear.since ??= currentTime;
+      if (++this.ear.blocks < 3) return;
+      this.port.postMessage({ blip: this.ear.since });
       this.ear = null;
     } else {
+      this.ear.since = null;
+      this.ear.blocks = 0;
       this.ear.usual += (power - this.ear.usual) * 0.1;
       if (--this.ear.left <= 0) this.ear = null;
     }

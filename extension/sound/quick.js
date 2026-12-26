@@ -12,7 +12,7 @@ import { RATE } from "./voices.js";
 const door = new MessageChannel(), next = [];
 door.port1.onmessage = () => next.shift()();
 door.port1.unref?.(); // in Node this would keep the program running
-const lookUp = () => new Promise((done) => { next.push(done); door.port2.postMessage(0); });
+export const lookUp = () => new Promise((done) => { next.push(done); door.port2.postMessage(0); });
 
 export class Quick {
   constructor({ delay, first, clean, out, clock = () => performance.now(), look = lookUp }) {

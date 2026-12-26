@@ -13,6 +13,7 @@ clicked = async (tab) => { try { await reallyClicked(tab); globalThis.outcome = 
   "sound/offscreen.js": `
 globalThis.tests = {
   get session() { return session; },
+  get engine() { return engine; },
   breakEngine() { engine.broke("broken on purpose"); },
   record() { session.node.port.postMessage({ record: true }); },
   take() { return new Promise((done) => {

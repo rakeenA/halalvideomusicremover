@@ -207,3 +207,26 @@ test("after a stall quick mode sees at once how late it is, and goes on with the
   port1.close();
   assert.ok(cleaned < hops / 4, `it cleaned ${cleaned} of ${hops} blocks nobody could hear any more`);
 });
+
+test("the timing tone is found on time, whatever else is playing", async () => {
+  let Player;
+  Object.assign(globalThis, { sampleRate: RATE, currentTime: 0, AudioWorkletProcessor: class { port = { postMessage: (data) => this.told?.(data) }; }, registerProcessor: (name, kind) => (Player = kind) });
+  await import("../extension/sound/worklet.js");
+  const wrong = [];
+  for (let run = 0; run < 60; run++) {
+    const player = new Player(), at = RATE * 1.2 + run * 97, level = [0, 0.1, 0.5, 0.9][run % 4], hiss = noise(RATE * 2, run + 1);
+    let heard = null;
+    player.told = ({ blip }) => { if (blip !== undefined) heard ??= blip; };
+    player.port.onmessage({ data: { listen: true } });
+    for (let from = 0; from + 128 <= RATE * 2; from += 128) {
+      globalThis.currentTime = from / RATE;
+      const block = Float32Array.from({ length: 128 }, (_, i) => {
+        const n = from + i, speaks = Math.floor(n / 9000) % 2; // words that begin and end abruptly
+        return speaks * level * (Math.sin(n * 0.021 * (1 + (run % 5))) + 0.05 * hiss[n]) + (n >= at && n < at + RATE * 0.03 ? 0.02 * Math.sin((2 * Math.PI * 19000 * n) / RATE) : 0);
+      });
+      player.process([[block, block]], [[new Float32Array(128), new Float32Array(128)]]);
+    }
+    if (heard === null || Math.abs(heard - at / RATE) > 0.006) wrong.push(`${level}: ${heard === null ? "not heard" : `${Math.round((heard - at / RATE) * 1000)} ms off`}`);
+  }
+  assert.deepEqual(wrong, []);
+});

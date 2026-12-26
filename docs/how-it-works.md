@@ -27,7 +27,7 @@ the tab ──sound──▶ worklet ──▶ worker: SCNet, then FastEnhancer 
 
 **What it learned the hard way**
 - Chrome refuses tab capture from a cross-origin isolated page, but still lets extension pages share memory between threads.
-- Tab sound arrives about 0.1 seconds after its picture, and slips by about 9 ms now and then. The picture is held longer to make up for it. How much is timed with one short, very high tone when cleaning is turned on; later pages in the tab use the same value.
+- Tab sound arrives about 0.1 seconds after its picture, and slips by about 9 ms now and then. The picture is held longer to make up for it. How much is timed with one short, very high tone when cleaning is turned on; later pages in the tab use the same value, or try once more if the tone wasn't heard.
 - SCNet is slower on laptop graphics than on the processor: its recurrent layers alone take 3 seconds per 2-second window on Intel graphics.
 - Facebook mutes a video when anything but its own player starts it. After the extension's own short pause, [still.js](../extension/page/still.js) puts the sound back as it was, unless the viewer muted it.
 - Windows runs background programs at a fraction of their speed while nobody touches the computer, so any overnight timing has to ask for full speed.
