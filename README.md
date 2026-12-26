@@ -66,7 +66,9 @@ It is silent for a moment while it gets ready. Then a small sign on the video sa
 - **Whispering under loud music**, or several people shouting over it. Words can be lost.
 - **A computer that is fully busy.** When even quick mode can't keep up, parts of the sound go missing, in gaps of about half a second. The sign says so. Music doesn't get through.
 - **Two tabs at once.** Starting it in a second tab stops it in the first, which is paused and muted. A sign there says so.
-- **A TV or another screen.** If you cast a video, the TV plays it by itself, music and all. So the extension pauses it and says why. This hasn't been tried with a real TV.
+- **A TV or another screen.** If you cast a video, the TV plays it by itself, music and all. So the extension tries to pause it and says why. It can't on every site, and this hasn't been tried with a real TV.
+- **Updating or switching off the extension while a video plays.** The video is paused once, but the tab isn't muted, so the next video plays with its music.
+- **A site that mutes its own video for a moment.** In the cleanest mode, up to three seconds of speech are lost then.
 - **Following a link to another website.** The sound stays cleaned, in quick mode, but no sign appears there and a video sent to a TV isn't paused. Click the icon off and on for the sign and the cleanest voices.
 
 ### What hasn't been tried
