@@ -16,7 +16,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   /** Playing, about to, or just over with its last seconds still on their way. */
   const plays = (media) => {
     const notes = known.get(media);
-    return (!media.paused && !media.ended && media.readyState > 1) || notes?.resume || (media.ended && notes?.on && performance.now() - (notes?.ended ?? 0) < (status.delay + status.lag) * 1000 + 100);
+    return (!media.paused && !media.ended && (media.readyState > 1 || holds.has(media))) || notes?.resume || (media.ended && notes?.on && performance.now() - (notes?.ended ?? 0) < (status.delay + status.lag) * 1000 + 100);
   };
   /** Pages built from closed-off parts keep their videos inside them. Look there too, now and then. */
   function explore() {
@@ -65,7 +65,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     const standing = media.some((one) => one.paused && !one.ended && known.get(one)?.on);
     while (starts.length && now - starts[0] > 90000) starts.shift();
     const short = videos.length > 0 && videos.every((video) => video.duration < 180);
-    feed = FEED.test(location.hostname + location.pathname) || starts.length >= 4 || (feed && short);
+    feed = FEED.test(location.hostname + location.pathname) || ((starts.length >= 4 || feed) && short);
     const locked = videos.some((video) => video.mediaKeys || known.get(video)?.locked);
     const loose = videos.some((video) => (video.getRootNode().pictureInPictureElement ?? document.pictureInPictureElement) === video || !video.requestVideoFrameCallback);
     keepUp(videos, locked || loose);
@@ -169,7 +169,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     // "loose" also means that nothing can be heard. Then say that, and not that the picture is the trouble.
     const why = reason !== "loose" || playing.some(loud) ? reason : playing.some((one) => one instanceof HTMLVideoElement && large(one)) ? "muted" : null;
     const running = ["on", "preparing"].includes(state);
-    const key = casting && state !== "failed" ? "cast" : status.dead && state !== "failed" ? "dead" : status.silent && running ? "silent" : status.busy && running ? (status.busy === "long" ? "stuck" : "busy") : state === "preparing" && !status.settling && mode === "quick" && playing.length ? (why === "muted" ? why : "quick") : state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "clean" ? "clean" : inside ? "embed" : ["feed", "slow", "loose", "muted"].includes(why) ? why : mode ? "quick" : "loading";
+    const key = (casting || status.cast) && state !== "failed" ? "cast" : status.dead && state !== "failed" ? "dead" : status.silent && running ? "silent" : status.busy && running ? (status.busy === "long" ? "stuck" : "busy") : state === "preparing" && !status.settling && mode === "quick" && playing.length ? (why === "muted" ? why : "quick") : state !== "on" ? state : performance.now() < waitUntil ? "wait" : mode === "clean" ? "clean" : inside ? "embed" : ["feed", "slow", "loose", "muted"].includes(why) ? why : mode ? "quick" : "loading";
     pill.say(key, { delay, choice, allow: inside });
     seat();
   }

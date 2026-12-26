@@ -232,7 +232,7 @@ class Session {
   get facts() {
     const all = [...this.pages.values()].map((page) => page.facts);
     const any = (name) => all.some((facts) => facts[name]);
-    return Object.fromEntries(["playing", "media", "held", "feed", "locked", "loose"].map((name) => [name, any(name)]));
+    return Object.fromEntries(["playing", "media", "held", "feed", "locked", "loose", "cast"].map((name) => [name, any(name)]));
   }
 
   /** Which mode fits what is on the page now? `unseen`: something can be heard, though all we see stands still. */
@@ -421,7 +421,7 @@ class Session {
   // ---- telling people ----
   status() {
     const { state, mode, choice, reason, preparing, tabId, why, resting } = this;
-    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: this.lag, timed: !!this.timed, measured: this.base !== undefined, late: this.counts.late / RATE, played: this.counts.played / RATE, work: this.work, busy: this.busy ?? null, silent: !!this.silent, dead: !!this.dead, light: !!engine?.light };
+    return { state: preparing ? "preparing" : state, settling: preparing && !reason && this.round === 1, mode, choice, reason, tabId, why, resting, round: this.round, delay: (this.plan?.delay ?? 0) / RATE, lag: this.lag, timed: !!this.timed, measured: this.base !== undefined, late: this.counts.late / RATE, played: this.counts.played / RATE, work: this.work, busy: this.busy ?? null, silent: !!this.silent, dead: !!this.dead, cast: !!this.facts.cast, light: !!engine?.light };
   }
   update() {
     if (this.stopped) return; // the icon and the page say something else now

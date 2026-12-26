@@ -18,7 +18,7 @@ A free Chrome extension for your computer. Click its icon while a video plays: t
 | A phone, tablet or TV app | No |
 | Cartoons | Not tried. Expect most sound effects to go, and songs to stay |
 | A slow or busy computer | Yes, but less music goes and voices are less clear |
-| Quran recitation | Turn it off. There is no music to remove, and it can make parts too quiet |
+| Quran recitation | Turn it off. There is no music to remove, and much of the recitation can disappear |
 
 Two things to know first:
 
@@ -62,7 +62,7 @@ It is silent for a moment while it gets ready. Then a small sign on the video sa
 - **Phones.** Chrome on phones has no extensions like this one.
 - **Every last scrap of music.** Now and then half a second gets through softly, mostly just after the music starts or when it takes an instrument for a voice.
 - **Singing.** It keeps voices, so it keeps singers.
-- **Quran recitation in quick mode.** Long, held sounds can come out too quiet. Clarity was 0.73 to 0.77 (1 is untouched) on two recordings of one recitation, with 6 to 8% of its moments nearly lost. The cleanest mode is much gentler (0.96, about 2%). It's best to turn the extension off.
+- **Quran recitation in quick mode.** Much of it can disappear. On four pieces from three recordings, 32 to 93% of the moments with a voice came out at least 10 dB too quiet. The cleanest mode was much gentler on the two recordings it was tried on (clarity 0.96, where 1 is untouched). Turn the extension off.
 - **Whispering under loud music**, or several people shouting over it. Words can be lost.
 - **A computer that is fully busy.** When even quick mode can't keep up, parts of the sound go missing, in gaps of about half a second. The sign says so. Music doesn't get through.
 - **Two tabs at once.** Starting it in a second tab stops it in the first, which is paused and muted. A sign there says so.

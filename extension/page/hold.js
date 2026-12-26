@@ -48,7 +48,10 @@ class Stopwatch {
       if (this.fresh) this.onWait?.(this.hold / 1000);
     });
     // An advert, or the next video, in the same place: that is no jump. Both picture and sound simply go on.
-    on(video, "emptied", () => (this.swapped = true));
+    on(video, "emptied", () => {
+      this.swapped = true;
+      if (video.paused) this.run(false); // no "pause" comes when a player changes what it plays
+    });
     on(video, "seeking", () => this.swapped || this.continues() || this.jump());
     on(document, "fullscreenchange", () => this.place(true));
     on(document, "visibilitychange", () => document.hidden || this.wake());
@@ -92,7 +95,7 @@ class Stopwatch {
   /** Not every "seek" is a jump: a video may loop, or its player may hop over a tiny hole. */
   continues() {
     const { loop, duration, currentTime } = this.video, before = this.lastMedia ?? -1;
-    return Math.abs(currentTime - before) < 0.4 || (loop && currentTime < 0.4 && duration - before < 1);
+    return Math.abs(currentTime - before) < 0.4 || (loop && currentTime < 0.4 && (document.hidden || duration - before < 1));
   }
   jump() {
     this.jumped = true; // read by the page script, which tells the sound part
