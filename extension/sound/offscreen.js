@@ -11,11 +11,12 @@ const IDLE_MINUTES = 5;
 
 let engine; // kept ready between uses
 let session = null;
+const leaving = new Map(); // tabs we are letting go of, until it is done
 let idle;
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message.to !== "sound" || (sender.origin ?? new URL(sender.url).origin) !== location.origin) return;
-  const answer = { start, stop: async ({ tabId }) => void (session?.tabId === tabId && session.stop("you")), status: async () => session?.status() ?? null }[message.do];
+  const answer = { start, stop: async ({ tabId, by }) => void (session?.tabId === tabId && session.stop(by)), status: async () => session?.status() ?? null }[message.do];
   answer(message).then((value) => reply({ value }), (error) => reply({ error: String(error?.message || error) }));
   return true;
 });
@@ -34,6 +35,13 @@ async function start({ streamId, tabId, choice }) {
   clearTimeout(idle);
   const mine = (session = new Session(tabId, choice));
   try {
+    // Left only just now, and clicked again already? Then it is being muted, which can't be undone while we hold it.
+    if (leaving.has(tabId)) {
+      await leaving.get(tabId);
+      if (mine.stopped) return;
+      await mine.tell("background", { unmute: true });
+      if (mine.stopped) return;
+    }
     await mine.open(streamId);
   } catch (error) {
     // Once the tab is ours, a failure must not give its music back: stay, silent, and say so.
@@ -430,7 +438,7 @@ class Session {
     this.tell("background", { status });
   }
   tell(to, message) {
-    chrome.runtime.sendMessage({ to, tabId: this.tabId, ...message }).catch(() => {});
+    return chrome.runtime.sendMessage({ to, tabId: this.tabId, ...message }).catch(() => {});
   }
 
   // ---- ends ----
@@ -455,12 +463,19 @@ class Session {
     clearTimeout(this.adjusting);
     const message = { off: true, by, back: by === "you" && this.mode === "clean" ? this.plan.delay / RATE : 0 };
     for (const { port } of this.pages.values()) port.postMessage(message);
-    this.tell("background", { off: true, by });
+    const muted = this.tell("background", { off: true, by });
     // Give a page that is being left behind a moment to pause before its own sound returns.
-    setTimeout(() => {
+    const letGo = () => {
       this.stream?.getTracks().forEach((track) => track.stop());
       this.context?.close();
-    }, by === "moved" ? 400 : 0);
+    };
+    // And not before it is muted, however slow the computer is just now.
+    if (by === "moved" || by === "lost") {
+      const { tabId } = this, gone = Promise.race([muted, new Promise((done) => setTimeout(done, 5000))])
+        .then(() => new Promise((done) => setTimeout(done, 400))).then(letGo).then(() => { if (leaving.get(tabId) === gone) leaving.delete(tabId); });
+      leaving.set(tabId, gone);
+    }
+    else letGo();
     if (session === this) session = null;
     clearTimeout(idle);
     idle = setTimeout(() => (session ? null : window.close()), IDLE_MINUTES * 60000);

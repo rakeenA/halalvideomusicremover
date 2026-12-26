@@ -234,6 +234,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
     port.onDisconnect.addListener(() => { if (!over) { if (tries > 0 && !heardBack) return void setTimeout(connect, 200, tries - 1);
       over = true;
       quiet();
+      try { chrome.runtime.sendMessage({ to: "background" }).catch(() => {}); } catch {} // if the background died too, this wakes it, and it mutes the tab
       finish(chrome.runtime?.id && "ended"); // without an id the extension itself is gone, and nobody mutes the tab
     } });
     sent = "";
@@ -242,7 +243,7 @@ if (!globalThis.musicRemover.alive?.()) globalThis.musicRemover.stop = (() => {
   pill?.say("loading");
   connect();
   globalThis.musicRemover.alive = () => !over;
-  globalThis.musicRemover.lost = () => leave({ by: "lost" });
+  globalThis.musicRemover.lost = (by = "lost") => leave({ by });
   document.addEventListener("fullscreenchange", () => setTimeout(() => pill?.raise(), 120), { signal: listen.signal });
   return finish;
 })();

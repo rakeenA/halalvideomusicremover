@@ -114,7 +114,7 @@ test("a double click on a muted tab: the icon tells whether it is still muted", 
     await b.clean(2);
     b.click(1); await b.wait(gap); b.click(1);
     await b.wait(4000);
-    assert.equal(b.tab(1).badge, b.tab(1).muted ? "!" : "", `${gap} ms: muted is ${b.tab(1).muted}`);
+    silenced(b.tab(1), `${gap} ms:`);
   }
 });
 
@@ -211,6 +211,31 @@ test("the sound part dies: the tab is paused and muted, and the sign no longer s
     b.tab(1).heard = 0;
     silenced(b.tab(1));
     assert.ok([null, "ended"].includes(b.tab(1).sign), b.tab(1).sign);
+  }
+});
+
+test("both parts die together: the tab is still muted", async () => {
+  for (const how of [{}, { player: PLAYER }]) {
+    const b = browser();
+    b.open(1, how);
+    await b.clean(1);
+    b.sleep(); b.crash();
+    await b.wait(2000);
+    assert.ok(b.tab(1).muted && b.tab(1).badge === "!");
+    b.tab(1).heard = 0;
+    b.tab(1).video.play();
+    await b.wait(3000);
+    assert.equal(b.tab(1).heard, 0);
+  }
+});
+
+test("two quick clicks across two tabs: neither is cleaned and muted at once", async () => {
+  for (const gap of GAPS) {
+    const b = browser();
+    await b.clean(1);
+    b.click(2); await b.wait(gap); b.click(1);
+    await b.wait(5000);
+    for (const id of [1, 2]) assert.ok(!(b.tab(id).captured && b.tab(id).muted), `${gap} ms: tab ${id} is silent under "Music removed"`);
   }
 });
 
