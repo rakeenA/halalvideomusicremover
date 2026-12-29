@@ -1,3 +1,7 @@
+> [!NOTE]
+> **This is version 1, kept as it was in November 2025.** It downloads a video and removes its music with Demucs. It isn't developed any more.
+> The project is now **[Live Music Remover](https://github.com/rakeenA/halalvideomusicremover)**, a Chrome extension that does it while the video plays. The files of this version are also in the [v1.0.0 release](https://github.com/rakeenA/halalvideomusicremover/releases/tag/v1.0.0).
+
 # Halal Video Music Remover
 
 **Easily download videos from youtube, instagram, twitter, tiktok (or other platforms) and remove background music using AI.**
