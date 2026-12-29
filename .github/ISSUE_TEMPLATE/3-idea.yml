@@ -4,5 +4,5 @@ labels: [enhancement]
 body:
   - type: textarea
     id: problem
-    attributes: { label: What are you trying to do?, description: The situation first, then the idea if you have one }
+    attributes: { label: What are you trying to do?, description: "The situation first, then the idea if you have one" }
     validations: { required: true }
