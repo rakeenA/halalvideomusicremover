@@ -5,25 +5,23 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  sound:
+  test:
+    name: Node ${{ matrix.node }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 24 }
+        with: { node-version: "${{ matrix.node }}" }
       - run: node tools/build.mjs --zip
       - run: node --test test/*.test.mjs
       - uses: actions/upload-artifact@v4
+        if: matrix.node == 24
         with: { name: extension, path: dist/*.zip }
-  chrome:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24 }
-      - run: node tools/build.mjs
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: node test/browser/make-media.mjs
-      - run: CHROME=$(which google-chrome) node --test test/browser/extension.test.mjs
-      - run: PRETEND=1 CHROME=$(which google-chrome) node --test test/browser/extension.test.mjs

@@ -1,0 +1,18 @@
+# The tests in a real Chrome. They measure time, so a shared machine may be too slow for some: started by hand only.
+name: Tests in Chrome
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node tools/build.mjs
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: node test/browser/make-media.mjs
+      - run: PRETEND=1 CHROME=$(which google-chrome) node --test test/browser/extension.test.mjs

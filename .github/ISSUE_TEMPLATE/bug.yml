@@ -1,0 +1,12 @@
+name: Another fault
+description: Something else in the extension, the build or the tests
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "The steps, what you expected, and what you got. Errors are under chrome://extensions, Details, Errors" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version, description: Shown in chrome://extensions, placeholder: 3.0.3 }
+    validations: { required: true }

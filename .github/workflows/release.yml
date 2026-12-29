@@ -1,0 +1,28 @@
+# A tag such as v3.0.3 builds the zip, tests it, and publishes it with its checksum and the notes from the changelog.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: The tag must be the version in the manifest
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./extension/manifest.json').version")"
+      - run: node tools/build.mjs --zip
+      - run: node --test test/*.test.mjs
+      - name: Checksum and notes
+        run: |
+          cd dist
+          sha256sum live-music-remover-*.zip | tee SHA256SUMS.txt
+          node ../tools/notes.mjs "${GITHUB_REF_NAME#v}" SHA256SUMS.txt > notes.md
+          cat notes.md
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" dist/live-music-remover-*.zip dist/SHA256SUMS.txt --title "Live Music Remover ${GITHUB_REF_NAME#v}" --notes-file dist/notes.md
