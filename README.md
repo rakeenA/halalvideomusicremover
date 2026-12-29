@@ -1,3 +1,7 @@
+> [!NOTE]
+> **This rewrite for video files was never released,** so there is no download of it: run it with Python, as below.
+> The project is now **[Live Music Remover](https://github.com/rakeenA/halalvideomusicremover)**, a Chrome extension that takes the music out while the video plays.
+
 # Halal Music Remover
 
 **Take the music out of a video and keep the voices. Free, offline and private.**
@@ -35,7 +39,7 @@ You need [Python](https://www.python.org/downloads/) 3.11 or newer and FFmpeg:
 Open a new terminal, then:
 
 ```
-pip install https://github.com/rakeenA/halalvideomusicremover/archive/refs/heads/main.zip
+pip install https://github.com/rakeenA/halalvideomusicremover/archive/refs/heads/rebuild-v2.zip
 halal-music-remover
 ```
 
