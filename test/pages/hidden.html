@@ -1,0 +1,3 @@
+<!doctype html><meta charset="utf-8"><title>A player made of closed-off parts</title>
+<body style="margin:20px;background:#eee"><my-player></my-player>
+<script>customElements.define("my-player", class extends HTMLElement { connectedCallback() { const root = this.attachShadow({ mode: "open" }); root.innerHTML = `<div style="position:relative;width:640px"><video src="/media/words-hum.webm" loop style="width:100%"></video></div>`; window.v = root.querySelector("video"); } });</script>

@@ -1,0 +1,22 @@
+name: It doesn't work on a site
+description: Music gets through, voices are damaged, the picture is out of step, or it doesn't start
+labels: [bug]
+body:
+  - type: input
+    id: address
+    attributes: { label: Which page?, description: A link to a video where it happens, placeholder: https:// }
+    validations: { required: true }
+  - type: dropdown
+    id: what
+    attributes:
+      label: What goes wrong?
+      options: [It doesn't start, Music can be heard, Voices are damaged or missing, Picture and sound are out of step, The sound stops, Something else]
+    validations: { required: true }
+  - type: textarea
+    id: how
+    attributes: { label: What happened, description: "What you did, what you expected, and what the sign on the video said. Click More on the sign: does it say cleanest or quick?" }
+    validations: { required: true }
+  - type: input
+    id: setup
+    attributes: { label: Your computer, description: "Browser and version (chrome://version), system, processor if you know it", placeholder: "Chrome 143, Windows 11, Intel i5" }
+    validations: { required: true }

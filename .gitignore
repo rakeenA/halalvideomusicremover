@@ -1,0 +1,14 @@
+# made by tools/build.mjs
+dist/
+extension/vendor/
+
+# made or fetched for the tests and experiments
+test/browser/media/
+spike/vendor/
+spike/ext/vendor/
+spike/results/
+node_modules/
+
+# Python
+.venv*/
+__pycache__/
