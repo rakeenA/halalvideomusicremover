@@ -8,7 +8,7 @@ One click while a video plays. The sound is cleaned live, on your own computer, 
 
 ![A video of the Moon plays in Chrome. Below it, the sound that is heard: pink is the music, yellow is the narrator. After one click the pink disappears and the yellow stays.](docs/images/demo.webp)
 
-*Recorded from version 3.0.3 in Chrome. Pink is music, yellow is the narrator's voice, measured from the sound the extension took in and gave out. The wait after the click is shortened. The clip is silent.*
+*Version 3.0.3 in Chrome, cleanest mode. Pink is music and yellow is the narrator, measured from the sound that went in and came out: 0.6% of the music's energy was left. It was ready 5.6 seconds after the click; that wait is cut short here. The clip is silent.*
 
 [Install](#install) · [Results](#results) · [How it works](#how-it-works) · [What it can't do](#what-it-cant-do) · [Privacy](#privacy) · [Development](#development)
 
@@ -26,7 +26,7 @@ Edge, Brave and other Chromium browsers should work too, but haven't been tried.
 
 ## Results
 
-Compared with [NoMusic](https://github.com/mohamedsadiqaguenaou/NoMusic) 3.1.1, a good free extension that does the same job with one small model. Fourteen 30-second clips of speech with music 5 dB below it, eight in English and six in South Asian languages, and the same clips as film scenes with sound effects. The median, with the worst clip in brackets:
+Compared with [NoMusic](https://github.com/mohamedsadiqaguenaou/NoMusic) 3.1.1, a good free extension that does the same job with small models only. Fourteen 30-second clips of speech with music 5 dB below it, eight in English and six in South Asian languages, and the same clips as film scenes with sound effects. The median, with the worst clip in brackets:
 
 | | Music left, speech | Voice clarity, speech | Music left, film | Voice clarity, film |
 | --- | --- | --- | --- | --- |
@@ -68,7 +68,7 @@ At the start it times the models on your computer and picks a mode:
 
 It steps down when the computer can't keep up, and tries again later. **More** on the sign shows the mode and lets you stay in quick mode.
 
-The full design, with the things Chrome does that no document mentions, is in [docs/architecture.md](docs/architecture.md).
+The full design, with what had to be found out by trying, is in [docs/architecture.md](docs/architecture.md).
 
 ## What it can't do
 
