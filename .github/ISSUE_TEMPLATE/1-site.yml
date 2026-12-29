@@ -4,12 +4,12 @@ labels: [bug]
 body:
   - type: input
     id: address
-    attributes: { label: Which page?, description: A link to a video where it happens, placeholder: https:// }
+    attributes: { label: "Which page?", description: A link to a video where it happens, placeholder: https:// }
     validations: { required: true }
   - type: dropdown
     id: what
     attributes:
-      label: What goes wrong?
+      label: "What goes wrong?"
       options: [It doesn't start, Music can be heard, Voices are damaged or missing, Picture and sound are out of step, The sound stops, Something else]
     validations: { required: true }
   - type: textarea
