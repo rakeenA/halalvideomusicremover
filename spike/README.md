@@ -1,4 +1,8 @@
-# First live test (25 Dec 2026)
+# The experiments
+
+How the design was chosen, kept as it was. Nothing here is part of the extension. The scripts expect files that are not in the repository (models, clips, other tools), so they are here to be read more than to be run. The finished comparison is explained in [docs/testing.md](../docs/testing.md#how-the-results-were-measured).
+
+## First live test (25 Dec 2026)
 
 Fourteen 30-second clips, English and Indo-Aryan speech, mixed with music. Medians, worst clip in brackets.
 Two pairs of clip sets share the same music, so this is fewer than fourteen different pieces of music.
@@ -23,7 +27,7 @@ The second pass had not been run live at this point; the main README has the lat
 Browser speed for a 2 s window, processor only: 1 thread 2.6 s, 2 threads 1.3 s, 4 threads 0.8 s, 6 threads 0.65 s.
 Graphics do not help: the LSTMs alone take 3.0 s on Intel graphics (0.74 s on the RTX 3050).
 
-# The finished comparison
+## The finished comparison
 
 `compare.py` with the extension's own last steps (`product.mjs`), against the full NoMusic, both stages. `table.py` prints it.
 

@@ -1,0 +1,119 @@
+mode,scene,clip,music_left_db,voice_clarity_estoi,si_sdr_db
+NoMusic 3.1.1,film,dnr/eng/000000,-18.09,0.734,7.12
+Cleanest,film,dnr/eng/000000,-23.35,0.827,14.73
+NoMusic 3.1.1,film,dnr/eng/000001,-34.25,0.541,4.13
+Cleanest,film,dnr/eng/000001,-35.03,0.756,9.39
+NoMusic 3.1.1,film,dnr/eng/000002,-23.41,0.522,2.53
+Cleanest,film,dnr/eng/000002,-26.16,0.565,6.43
+NoMusic 3.1.1,film,dnr/eng/000003,-28.93,0.409,3.7
+Cleanest,film,dnr/eng/000003,-39.64,0.521,8.97
+NoMusic 3.1.1,film,dnr/eng/000004,-28.17,0.199,-4.5
+Cleanest,film,dnr/eng/000004,-38.31,0.427,-1.18
+NoMusic 3.1.1,film,dnr/eng/000005,-22.17,0.343,0.22
+Cleanest,film,dnr/eng/000005,-20.59,0.44,1.64
+NoMusic 3.1.1,film,dnr/eng/000006,-26.13,0.609,3.25
+Cleanest,film,dnr/eng/000006,-27.45,0.692,6.72
+NoMusic 3.1.1,film,dnr/eng/000007,-23.65,0.7,5.46
+Cleanest,film,dnr/eng/000007,-27.48,0.766,11.21
+NoMusic 3.1.1,film,dnr/inc/000000,-17.29,0.754,7.03
+Cleanest,film,dnr/inc/000000,-22.67,0.846,18.6
+NoMusic 3.1.1,film,dnr/inc/000001,-31.03,0.581,2.76
+Cleanest,film,dnr/inc/000001,-36.18,0.755,9.88
+NoMusic 3.1.1,film,dnr/inc/000002,-27.94,0.499,6.76
+Cleanest,film,dnr/inc/000002,-26.65,0.623,10.37
+NoMusic 3.1.1,film,dnr/inc/000003,-22.57,0.533,1.84
+Cleanest,film,dnr/inc/000003,-30.73,0.714,9.79
+NoMusic 3.1.1,film,dnr/inc/000004,-27.6,0.236,-4.64
+Cleanest,film,dnr/inc/000004,-31.76,0.537,3.8
+NoMusic 3.1.1,film,dnr/inc/000005,-32.55,0.229,-3.09
+Cleanest,film,dnr/inc/000005,-25.89,0.456,2.71
+NoMusic 3.1.1,music,dnr/eng/000000,-16.32,,
+Cleanest,music,dnr/eng/000000,-75.22,,
+Quick,music,dnr/eng/000000,-7.23,,
+NoMusic 3.1.1,music,dnr/eng/000001,-20.02,,
+Cleanest,music,dnr/eng/000001,-21.09,,
+NoMusic 3.1.1,music,dnr/eng/000002,-18.84,,
+Cleanest,music,dnr/eng/000002,-21.29,,
+NoMusic 3.1.1,music,dnr/eng/000003,-21.6,,
+Cleanest,music,dnr/eng/000003,-26.63,,
+NoMusic 3.1.1,music,dnr/eng/000004,-25.91,,
+Cleanest,music,dnr/eng/000004,-85.07,,
+NoMusic 3.1.1,music,dnr/eng/000005,-20.31,,
+Cleanest,music,dnr/eng/000005,-73.44,,
+NoMusic 3.1.1,music,dnr/eng/000006,-35.28,,
+Cleanest,music,dnr/eng/000006,-64.24,,
+NoMusic 3.1.1,music,dnr/eng/000007,-34.07,,
+Cleanest,music,dnr/eng/000007,-16.21,,
+NoMusic 3.1.1,music,dnr/inc/000000,-15.48,,
+Cleanest,music,dnr/inc/000000,-75.25,,
+NoMusic 3.1.1,music,dnr/inc/000001,-20.09,,
+Cleanest,music,dnr/inc/000001,-20.65,,
+NoMusic 3.1.1,music,dnr/inc/000002,-18.91,,
+Cleanest,music,dnr/inc/000002,-21.4,,
+NoMusic 3.1.1,music,dnr/inc/000003,-21.61,,
+Cleanest,music,dnr/inc/000003,-25.15,,
+NoMusic 3.1.1,music,dnr/inc/000004,-25.73,,
+Cleanest,music,dnr/inc/000004,-84.94,,
+NoMusic 3.1.1,music,dnr/inc/000005,-20.21,,
+Cleanest,music,dnr/inc/000005,-43.84,,
+NoMusic 3.1.1,speech,dnr/eng/000000,-19.29,0.814,7.43
+Cleanest,speech,dnr/eng/000000,-27.96,0.912,18.44
+Quick,speech,dnr/eng/000000,-17.42,0.838,13.16
+"Quick, light model",speech,dnr/eng/000000,-13.45,0.799,11.21
+Untouched,speech,dnr/eng/000000,-0.0,0.75,4.98
+NoMusic 3.1.1,speech,dnr/eng/000001,-26.82,0.794,7.39
+Cleanest,speech,dnr/eng/000001,-30.29,0.932,15.83
+Quick,speech,dnr/eng/000001,-24.3,0.824,10.2
+"Quick, light model",speech,dnr/eng/000001,-21.59,0.766,9.29
+Untouched,speech,dnr/eng/000001,-0.0,0.774,4.98
+NoMusic 3.1.1,speech,dnr/eng/000002,-26.56,0.867,7.65
+Cleanest,speech,dnr/eng/000002,-29.03,0.91,19.93
+Quick,speech,dnr/eng/000002,-25.78,0.892,17.05
+"Quick, light model",speech,dnr/eng/000002,-20.23,0.881,16.0
+Untouched,speech,dnr/eng/000002,-0.0,0.832,4.99
+NoMusic 3.1.1,speech,dnr/eng/000003,-31.47,0.697,10.01
+Cleanest,speech,dnr/eng/000003,-30.64,0.89,18.31
+Quick,speech,dnr/eng/000003,-29.51,0.718,13.68
+"Quick, light model",speech,dnr/eng/000003,-25.95,0.694,12.85
+Untouched,speech,dnr/eng/000003,-0.0,0.709,5.01
+NoMusic 3.1.1,speech,dnr/eng/000004,-16.32,0.784,6.8
+Cleanest,speech,dnr/eng/000004,-21.07,0.903,15.12
+Quick,speech,dnr/eng/000004,-16.01,0.794,10.76
+"Quick, light model",speech,dnr/eng/000004,-12.04,0.72,6.62
+Untouched,speech,dnr/eng/000004,-0.0,0.665,5.01
+NoMusic 3.1.1,speech,dnr/eng/000005,-23.45,0.703,4.78
+Cleanest,speech,dnr/eng/000005,-20.12,0.833,14.36
+Quick,speech,dnr/eng/000005,-21.08,0.716,10.5
+"Quick, light model",speech,dnr/eng/000005,-14.21,0.73,10.29
+NoMusic 3.1.1,speech,dnr/eng/000006,-21.9,0.828,8.1
+Cleanest,speech,dnr/eng/000006,-22.23,0.885,15.78
+Quick,speech,dnr/eng/000006,-20.25,0.849,13.97
+"Quick, light model",speech,dnr/eng/000006,-16.06,0.817,11.65
+NoMusic 3.1.1,speech,dnr/eng/000007,-21.64,0.849,7.15
+Cleanest,speech,dnr/eng/000007,-21.84,0.926,16.0
+Quick,speech,dnr/eng/000007,-19.48,0.865,14.02
+"Quick, light model",speech,dnr/eng/000007,-15.77,0.806,11.66
+NoMusic 3.1.1,speech,dnr/inc/000000,-17.19,0.794,6.53
+Cleanest,speech,dnr/inc/000000,-28.32,0.929,20.89
+Quick,speech,dnr/inc/000000,-17.96,0.804,14.01
+"Quick, light model",speech,dnr/inc/000000,-16.38,0.67,12.22
+NoMusic 3.1.1,speech,dnr/inc/000001,-21.77,0.818,4.98
+Cleanest,speech,dnr/inc/000001,-28.9,0.937,19.07
+Quick,speech,dnr/inc/000001,-21.17,0.839,11.36
+"Quick, light model",speech,dnr/inc/000001,-16.68,0.836,11.29
+NoMusic 3.1.1,speech,dnr/inc/000002,-27.19,0.911,12.04
+Cleanest,speech,dnr/inc/000002,-30.62,0.972,24.09
+Quick,speech,dnr/inc/000002,-27.17,0.929,18.87
+"Quick, light model",speech,dnr/inc/000002,-22.35,0.871,15.72
+NoMusic 3.1.1,speech,dnr/inc/000003,-25.39,0.826,8.83
+Cleanest,speech,dnr/inc/000003,-25.04,0.927,19.1
+Quick,speech,dnr/inc/000003,-23.98,0.849,14.93
+"Quick, light model",speech,dnr/inc/000003,-22.38,0.718,11.51
+NoMusic 3.1.1,speech,dnr/inc/000004,-20.78,0.817,7.57
+Cleanest,speech,dnr/inc/000004,-24.97,0.932,17.92
+Quick,speech,dnr/inc/000004,-19.55,0.836,12.96
+"Quick, light model",speech,dnr/inc/000004,-18.98,0.663,5.35
+NoMusic 3.1.1,speech,dnr/inc/000005,-28.99,0.631,1.59
+Cleanest,speech,dnr/inc/000005,-25.69,0.845,7.93
+Quick,speech,dnr/inc/000005,-22.69,0.688,4.94
+"Quick, light model",speech,dnr/inc/000005,-18.09,0.627,4.96

@@ -1,9 +1,30 @@
-# How it works
+# Architecture
+
+How Live Music Remover works, and why it is built this way. For the tests and the measurements, see [testing.md](testing.md).
 
 ```
-the tab ──sound──▶ worklet ──▶ worker: SCNet, then FastEnhancer ──▶ worklet ──▶ your ears
-        └─picture─▶ frames held on a canvas over the video, for just as long
+the tab ──sound──▶ worklet ──▶ worker: SCNet, then FastEnhancer, then the gate ──▶ worklet ──▶ your ears
+        └─picture─▶ frames held on a canvas over the video, for just as long ──────────────▶ your eyes
 ```
+
+## The one rule
+
+**When cleaning ends without the viewer asking for it, the tab goes quiet. It never plays its music.** Capturing a tab makes this possible: from then on Chrome itself no longer plays it, and only what the extension plays is heard. A sample that isn't ready is silence. When the capture ends for any reason except the viewer's click, the tab is muted first and let go second. The one exception is a page where cleaning can't start at all.
+
+## The parts
+
+| Part | Runs in | Does |
+| --- | --- | --- |
+| [background.js](../extension/background.js) | Service worker | The icon. Starts and stops cleaning, mutes a tab that was left, asks for access. Chrome may put it to sleep at any time, so whatever must survive is in `storage.session` |
+| [sound/offscreen.js](../extension/sound/offscreen.js) | Offscreen document | One session: holds the captured stream, picks the mode, watches whether the computer keeps up |
+| [sound/worklet.js](../extension/sound/worklet.js) | Audio thread | Hands sound out in blocks of 512 samples and plays each cleaned sample exactly `delay` samples after it came in |
+| [sound/engine.js](../extension/sound/engine.js), [voices-worker.js](../extension/sound/voices-worker.js) | Workers | The models. The big one has a worker of its own, so the sound never waits for it |
+| [page/](../extension/page) | The page | Holds picture and captions back, shows the sign. Knows nothing about sound |
+| [pages/](../extension/pages) | Extension pages | Welcome, access to one more site, and an apology when a page can't be cleaned |
+
+`sound/` and `page/` use nothing of Chrome but messages, and a test keeps it that way, so they can be lifted into another extension.
+
+## The details
 
 **Asking first.** Until the viewer has pressed "I agree" on the [welcome page](../extension/pages/welcome.html), a click only opens that page. No sound is captured and no page is touched before.
 
@@ -25,11 +46,15 @@ the tab ──sound──▶ worklet ──▶ worker: SCNet, then FastEnhancer 
 
 **Captions.** The browser's own caption tracks are drawn again at the right moment. For players that draw captions as part of the page, the caption box is copied and replayed late.
 
-**What it learned the hard way**
+## What Chrome taught us
+
 - Chrome refuses tab capture from a cross-origin isolated page, but still lets extension pages share memory between threads.
 - Tab sound arrives about 0.1 seconds after its picture, and slips by about 9 ms now and then. The picture is held longer to make up for it. How much is timed with one short, very high tone when cleaning is turned on; later pages in the tab use the same value. If the tone isn't heard, it is played once more, five seconds later.
 - SCNet is slower on laptop graphics than on the processor: its recurrent layers alone take 3 seconds per 2-second window on Intel graphics.
+- A tab can't be unmuted while it is captured, and Chrome can bring back an old mute when the capture ends. So the mute is lifted just before the capture, and once more after it.
 - Facebook mutes a video when anything but its own player starts it. After the extension's own short pause, [still.js](../extension/page/still.js) puts the sound back as it was, unless the viewer muted it.
 - Windows runs background programs at a fraction of their speed while nobody touches the computer, so any overnight timing has to ask for full speed.
 
-**Not in here yet: no wait.** Streaming players load their sound ahead of time, so it could be cleaned before it is due, and nothing would run late. That works with a stand-in for the big model but was never proven with the real one, so it waits on the `no-wait` branch.
+## Not in here: no wait
+
+Streaming players load their sound ahead of time, so it could be cleaned before it is due, and nothing would run late. That works with a stand-in for the big model but was never proven with the real one, so it was taken out in 3.0.2. The code is in the history, up to commit `9a7862e`.
