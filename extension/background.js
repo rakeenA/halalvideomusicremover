@@ -4,7 +4,7 @@ const PAGE = ["page/still.js", "page/captions.js", "page/hold.js", "page/pill.js
 const FACE = {
   loading: ["…", "#5b6b63", "Getting ready"],
   preparing: ["…", "#5b6b63", "Getting ready"],
-  on: ["ON", "#1c7a4f", "Music is being removed. Click to stop."],
+  on: ["ON", "#0b0b0b", "Music is being removed. Click to stop."],
   busy: ["…", "#a3401f", "Your computer is busy: some of the sound is missing. Click to stop."],
   failed: ["!", "#a3401f", "Cleaning failed, so this tab is silent. Click to turn off (its music comes back)."],
   muted: ["!", "#a3401f", "Muted, so its music doesn't come back. Click to clean this tab again."],
@@ -33,7 +33,7 @@ async function openSound() {
   await opening;
 }
 async function face(tabId, state) {
-  const [text, color, title] = FACE[state] ?? ["", "#1c7a4f", REST];
+  const [text, color, title] = FACE[state] ?? ["", "#0b0b0b", REST];
   await Promise.all([
     chrome.action.setBadgeText({ tabId, text }),
     chrome.action.setBadgeBackgroundColor({ tabId, color }),

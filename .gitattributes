@@ -1,4 +1,4 @@
 * text=auto eol=lf
 *.onnx binary
-*.ico binary
 *.png binary
+*.webp binary

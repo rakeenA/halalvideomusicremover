@@ -156,7 +156,7 @@ export class Browser {
   /** Opens one of our own pages, and gives a way to press its buttons. */
   visit(address) {
     const things = {}, thing = (name) => (things[name] ??= { classList: { toggle() {} }, focus() {} });
-    const world = new World(this, `${OWN}/${address}`, { globals: { document: { querySelector: thing } } });
+    const world = new World(this, `${OWN}/${address}`, { globals: { document: { querySelector: thing, body: thing("body") } } });
     world.context.window = { close: () => world.end() };
     world.run(address.split("?")[0].replace(".html", ".js"));
     return { thing, press: (name) => (thing(name).disabled ? null : thing(name).onclick()) };

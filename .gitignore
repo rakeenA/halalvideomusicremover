@@ -1,16 +1,14 @@
-.venv*/
-.downloads/
-__pycache__/
-*.egg-info/
-.pytest_cache/
-.ruff_cache/
-build/
+# made by tools/build.mjs
 dist/
-src/halal_music_remover/bin/
-bench/results/
-node_modules/
+extension/vendor/
+
+# made or fetched for the tests and experiments
+test/browser/media/
 spike/vendor/
 spike/ext/vendor/
 spike/results/
-extension/vendor/
-test/browser/media/
+node_modules/
+
+# Python
+.venv*/
+__pycache__/

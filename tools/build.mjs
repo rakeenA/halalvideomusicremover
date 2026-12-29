@@ -1,6 +1,6 @@
 // Puts the engine next to the extension's own files, checks nothing is missing, and packs a release.
 // node tools/build.mjs         makes extension/ ready to load
-// node tools/build.mjs --zip   also writes dist/halal-music-remover-<version>.zip
+// node tools/build.mjs --zip   also writes dist/live-music-remover-<version>.zip
 //
 // The only thing it fetches is ONNX Runtime Web, one fixed version, checked against its fingerprint.
 import { createHash } from "node:crypto";
@@ -45,12 +45,12 @@ if (process.argv.includes("--zip")) {
     parts.push(head, label, packed); index.push(entry, label); at += 30 + label.length + packed.length;
   };
   const list = files(join(root, "extension")).sort();
-  for (const file of list) add("halal-music-remover/" + relative(join(root, "extension"), file).replaceAll("\\", "/"), readFileSync(file));
-  for (const file of ["LICENSE", "THIRD_PARTY.md"]) { list.push(file); add("halal-music-remover/" + file, readFileSync(join(root, file))); }
+  for (const file of list) add("live-music-remover/" + relative(join(root, "extension"), file).replaceAll("\\", "/"), readFileSync(file));
+  for (const file of ["LICENSE", "THIRD_PARTY.md"]) { list.push(file); add("live-music-remover/" + file, readFileSync(join(root, file))); }
   const tail = Buffer.concat(index), end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(list.length, 8); end.writeUInt16LE(list.length, 10); end.writeUInt32LE(tail.length, 12); end.writeUInt32LE(at, 16);
   mkdirSync(join(root, "dist"), { recursive: true });
-  const zip = join(root, `dist/halal-music-remover-${manifest.version}.zip`);
+  const zip = join(root, `dist/live-music-remover-${manifest.version}.zip`);
   rmSync(zip, { force: true });
   writeFileSync(zip, Buffer.concat([...parts, tail, end]));
   console.log(`${relative(root, zip)}: ${(statSync(zip).size / 1e6).toFixed(1)} MB`);

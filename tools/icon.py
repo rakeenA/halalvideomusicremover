@@ -1,20 +1,18 @@
-"""Draws the icon: a voice, drawn as three strokes, on green.   python tools/icon.py"""
-import struct, zlib, pathlib
-def inside(x, y, left, top, right, bottom, r):
-    if not (left <= x <= right and top <= y <= bottom): return False
-    cx, cy = min(max(x, left + r), right - r), min(max(y, top + r), bottom - r)
-    return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
-BARS = [(.22, .40, .32, .60), (.45, .22, .55, .78), (.68, .33, .78, .67)]
-def pixel(x, y):
-    if not inside(x, y, .03, .03, .97, .97, .24): return (0, 0, 0, 0)
-    if any(inside(x, y, *b, .05) for b in BARS): return (244, 250, 246, 255)
-    t = y; return (int(34 - 10 * t), int(138 - 34 * t), int(90 - 24 * t), 255)
-for size in (16, 32, 48, 128):
-    n, rows = 5, b""
-    for j in range(size):
-        rows += b"\0"
-        for i in range(size):
-            s = [pixel((i + (a + .5) / n) / size, (j + (b + .5) / n) / size) for a in range(n) for b in range(n)]
-            alpha = sum(p[3] for p in s); rows += bytes((*(sum(p[c] * p[3] for p in s) // max(alpha, 1) for c in range(3)), alpha // len(s)))
-    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    pathlib.Path(f"extension/icons/{size}.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+"""Draws the icon at every size: four words of a subtitle, black on yellow. Needs Pillow.   python tools/icon.py
+The small ones are placed on whole pixels by hand, so that four words stay four words."""
+from PIL import Image, ImageDraw
+
+YELLOW, BLACK, S = (255, 225, 26, 255), (11, 11, 11, 255), 8  # drawn eight times as large, then made smaller
+
+def icon(size, radius, words, pad=0):
+    image = Image.new("RGBA", ((size + 2 * pad) * S,) * 2, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle([pad * S, pad * S, (pad + size) * S - 1, (pad + size) * S - 1], radius * S, fill=YELLOW)
+    for x, y, w, h in words:
+        draw.rectangle([(pad + x) * S, (pad + y) * S, (pad + x + w) * S - 1, (pad + y + h) * S - 1], fill=BLACK)
+    image.resize((size + 2 * pad,) * 2, Image.LANCZOS).save(f"extension/icons/{size + 2 * pad}.png")
+
+icon(16, 3, [(2, 7, 5, 3), (8, 7, 6, 3), (4, 11, 3, 3), (8, 11, 4, 3)])
+icon(32, 6, [(4, 15, 11, 5), (17, 15, 11, 5), (8, 22, 6, 5), (16, 22, 8, 5)])
+icon(48, 9, [(6, 24, 16, 8), (24, 24, 18, 8), (12, 35, 9, 8), (23, 35, 13, 8)])
+icon(96, 20, [(12, 50, 30, 14), (47, 50, 37, 14), (24, 69, 18, 14), (47, 69, 25, 14)], pad=16)

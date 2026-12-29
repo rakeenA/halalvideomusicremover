@@ -23,22 +23,22 @@
   };
   static LOOK = `
       :host { color-scheme: dark }
-      .pill { font: 500 13px/1.4 system-ui, "Segoe UI", sans-serif; color: #f3f7f4; background: #14201acc; backdrop-filter: blur(14px) saturate(1.3); border-radius: 18px; box-shadow: 0 1px 2px #0004, 0 6px 20px #0005; width: max-content; max-width: min(290px, 100vw - 24px); opacity: 1; transition: opacity .25s }
+      .pill { font: 500 13px/1.4 system-ui, "Segoe UI", sans-serif; color: #f3f7f4; background: #0b0b0be8; backdrop-filter: blur(14px) saturate(1.3); border-radius: 0; box-shadow: 0 1px 2px #0004, 0 6px 20px #0005; width: max-content; max-width: min(290px, 100vw - 24px); opacity: 1; transition: opacity .25s }
       .pill.rest { opacity: 0; pointer-events: none }
       .top { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px }
-      .dot { width: 8px; height: 8px; border-radius: 50%; background: #58c98c; flex: none }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #ffe11a; flex: none }
       .busy .dot { background: none; border: 2px solid #ffffff40; border-top-color: #fff; box-sizing: border-box; width: 12px; height: 12px; animation: turn .8s linear infinite }
-      .bad .dot { background: #f0a27c }
+      .bad .dot { background: #ff3dbb }
       @keyframes turn { to { rotate: 1turn } }
       @media (prefers-reduced-motion: reduce) { .busy .dot { animation-duration: 3s } .pill { transition: none } }
       .name { margin-right: 6px } .top { white-space: nowrap } .top button { flex: none } .long .name { white-space: normal; text-wrap: balance }
-      button { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; border-radius: 12px; padding: 4px 11px; background: #ffffff1f }
+      button { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; border-radius: 0; padding: 4px 11px; background: #ffffff1f }
       button:hover { background: #ffffff33 } button:active { background: #ffffff26 }
-      button:focus-visible { outline: 2px solid #9be0bd; outline-offset: 1px }
+      button:focus-visible { outline: 2px solid #ff3dbb; outline-offset: 1px }
       .more { padding: 0 12px 11px; display: none } .open .more { display: block }
       .note { margin: 0 0 9px; color: #d3ddd7; font-weight: 400; text-wrap: pretty }
       .row { display: flex; gap: 6px; flex-wrap: wrap } .row + .row { margin-top: 6px } .row[hidden], button[hidden] { display: none }
-      [aria-pressed=true] { background: #e9f5ee; color: #14201a }`;
+      [aria-pressed=true] { background: #ffe11a; color: #0b0b0b }`;
   // "important", so that no style of the page can hide the sign, or lay it under something else that people click.
   static PLACE = "all:initial;position:fixed;inset:auto;margin:0;border:0;padding:0;background:none;overflow:visible;z-index:2147483647;display:block;".replaceAll(";", "!important;");
   constructor(act) {

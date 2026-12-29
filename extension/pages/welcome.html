@@ -1,29 +1,31 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Halal Music Remover</title>
+<title>Live Music Remover</title>
 <link rel="icon" href="../icons/48.png">
-<link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="welcome.css">
+</head>
+<body>
 <main>
   <section id="ask">
-    <h1>Before you start</h1>
-    <p>When you click the icon, Halal Music Remover uses the sound of that tab to take the music out. It also uses the page’s video and captions, to keep them in step with the voices.</p>
+    <h1><span>Before you start</span></h1>
+    <p>When you click the icon, Live Music Remover uses the sound of that tab to take the music out. It also uses the page’s video and captions, to keep them in step with the voices.</p>
     <p>This happens on your computer. Nothing you watch is saved or sent. It only works in a tab where you clicked, and it remembers your settings.</p>
-    <div class="row"><button id="agree">I agree, turn it on</button></div>
+    <button id="agree">I agree, turn it on</button>
   </section>
   <section id="ready" hidden>
-    <h1 tabindex="-1">It’s ready</h1>
+    <h1 tabindex="-1"><span>One more click</span></h1>
     <ol>
-      <li id="pin"><b>Pin the icon.</b> <span class="todo">Click the puzzle piece at the top right of this window, then the pin beside Halal Music Remover.</span><span class="done">Done, you can see it at the top right.</span></li>
-      <li><b>Play a video, then click the icon.</b> The first time takes a few seconds, and it stays silent while it gets ready. A small sign on the video tells you when the music is out. Click again to turn it off.</li>
+      <li id="pin"><h2>Pin the icon</h2><p class="todo">Click the puzzle piece at the top right of this window, then the pin beside Live Music Remover.</p><p class="done">Pinned. You can see it at the top right now.</p></li>
+      <li><h2>Play a video, then click it</h2><p>The first time takes a few seconds, and it stays silent while it gets ready. A small sign on the video tells you when the music is out. Click again to turn it off.</p></li>
     </ol>
   </section>
-  <section>
-    <p><b>What it can’t do.</b> Locked videos, such as Netflix. And it keeps every voice, so it keeps singing.</p>
-    <p><b>For Quran, switch it off.</b> There is no music to take out, and much of the recitation can disappear.</p>
-  </section>
+  <p class="know"><b>What it can’t do.</b> Locked videos such as Netflix. And it keeps every voice, so it keeps singing.</p>
+  <p class="know"><b>For Quran, switch it off.</b> There is no music to take out, and much of the recitation can disappear.</p>
 </main>
+<div class="arrow" aria-hidden="true"><svg viewBox="0 0 120 120"><path d="M14 106 98 22M44 18h58v58" fill="none" stroke="currentColor" stroke-width="16"/></svg><b>up here</b></div>
 <script src="welcome.js"></script>
+</body>
 </html>
