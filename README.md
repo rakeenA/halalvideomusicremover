@@ -97,7 +97,7 @@ The full design, with what had to be found out by trying, is in [docs/architectu
 <details>
 <summary>What has been tried, and what hasn't</summary>
 
-All 33 tests in Chrome pass with 3.0.3, on our own test pages. On a busy laptop one of them once failed: 2 of 66 seconds of sound came too late in quick mode.
+All 33 tests in Chrome passed with 3.0.3 on 27 December, on our own test pages. They measure time, so a busy laptop shows: in three more runs on 30 December, beside other heavy work, every test passed at least once, but each run had one that didn't. The cleanest mode started too late, or half a second of sound was missing at the start.
 
 Real websites were tried with earlier versions, by a test program that was mostly signed out:
 
